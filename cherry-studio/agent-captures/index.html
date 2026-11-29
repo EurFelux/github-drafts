@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent captures · test runs</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1f1f1f; --muted: #6b6b6b; --line: #e5e5e5; --bg: #fafafa; --card: #fff; --link: #0b6bcb; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececec; --muted: #9a9a9a; --line: #333; --bg: #161616; --card: #1f1f1f; --link: #6cb2ff; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 40px 0 4px; }
+  p { margin: 4px 0; color: var(--muted); max-width: 760px; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  figure { margin: 12px 0 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  figure img, figure video { display: block; max-width: 100%; height: auto; }
+  figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agent captures from test runs</h1>
+  <p>Each capture below was made by an agent that got a one-line request, such as "fix #25777 and open a PR with screenshots" or "file a bug for this", and followed the <code>capture-ui</code>, <code>gh-create-issue</code>, and <code>gh-create-pr</code> skills on its own: it reproduced the problem in an isolated dev instance, chose still or recording, and framed the capture. Nothing was posted. The GIFs are re-encoded from the agents' original frames.</p>
+
+  <h2>Still: #25777, PR before and after</h2>
+  <p>The missing bottom padding is a state the steps end in, so a still. The agent skipped opening the Add Language form: its pale card hides the gap, while the bordered Add Language button shows it at once. The pair is shown at the 450 px a PR table cell gives each image.</p>
+  <figure><img src="page-side-panel-before-after.png" width="920" alt="Translation Settings scrolled to the end. Before: the Add Language button sits on the panel's bottom edge. After: 16 px of padding below it."><figcaption>Before | After</figcaption></figure>
+
+  <h2>GIF with an annotation: #25767, notes editor Tab order</h2>
+  <p>The bug is the order focus moves in, so a recording. These controls draw no focus ring, so the agent added a debug overlay that follows the focused element and labels each Tab press.</p>
+  <figure><img src="notes-editor-tab-order.gif" width="900" alt="Tab from the Link toolbar button: focus enters the body, goes back up through the property panel, then leaves for the status bar."></figure>
+
+  <h2>GIFs with a key badge: #25766, toolbar Tab stops</h2>
+  <p>Every toolbar button is its own Tab stop, and arrow keys do nothing. The tooltip marks the focused button; the badge shows the keys pressed.</p>
+  <figure><img src="notes-toolbar-tab-stops.gif" width="1050" alt="Tab from the note title passes each toolbar button and reaches the body after 21 presses."></figure>
+  <figure><img src="notes-toolbar-arrow-keys.gif" width="1050" alt="ArrowRight and ArrowLeft on the Italic button leave focus on Italic."></figure>
+
+  <h2>MP4: encoding check</h2>
+  <p>Not tied to a bug: about 19 seconds of clicking through six sidebar pages, recorded over CDP screencast and encoded to H.264 by the steps in <code>capture-ui</code>.</p>
+  <figure><video src="sidebar-navigation.mp4" width="900" controls muted playsinline></video></figure>
+</main>
+</body>
+</html>
