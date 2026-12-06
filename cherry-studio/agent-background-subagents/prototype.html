@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · 后台子任务异步呈现</title>
+<!--
+  PROTOTYPE — throwaway. Mirrors the production agent session page (header, message rows, subtask group,
+  composer, right-pane flow view, session list) to compare placements of running background subtasks,
+  switchable via ?variant=A|B1|B2|C (B1 is rejected; also ?step=N, ?theme=dark, ?crowd=all). All data and
+  behavior are simulated in memory.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.213 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --tertiary: oklch(0.669 0 0);
+  --border: oklch(0 0 0 / 0.1);
+  --border-subtle: oklch(0 0 0 / 0.04);
+  --background-subtle: oklch(0 0 0 / 0.02);
+  --muted: oklch(0 0 0 / 0.05);
+  --accent: oklch(0 0 0 / 0.05);
+  --sidebar: oklch(0.9672 0 0);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --info: oklch(0.623 0.214 259.815);
+  --success: oklch(0.723 0.219 149.579);
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-subtle: oklch(0.987 0.022 95.277);
+  --warning-subtle-foreground: oklch(0.473 0.137 46.201);
+  --warning-border: oklch(0.924 0.12 95.746);
+  --error: oklch(0.637 0.237 25.331);
+  --link: oklch(0.546 0.245 262.881);
+  --emphasis: oklch(0.213 0 0);
+  --emphasis-foreground: oklch(1 0 0);
+  --shadow: 0 1px 5px rgba(15, 23, 42, 0.05);
+  --pop-shadow: 0 12px 32px oklch(0 0 0 / 0.14), 0 1px 3px oklch(0 0 0 / 0.08);
+  --anno: oklch(0.6 0.22 350);
+  --proto-bg: oklch(0.975 0.012 350);
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.209 0 0);
+  --foreground: oklch(0.931 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --tertiary: oklch(0.559 0 0);
+  --border: oklch(1 0 0 / 0.1);
+  --border-subtle: oklch(1 0 0 / 0.05);
+  --background-subtle: oklch(1 0 0 / 0.02);
+  --muted: oklch(1 0 0 / 0.1);
+  --accent: oklch(1 0 0 / 0.1);
+  --sidebar: oklch(0.2393 0 0);
+  --card: oklch(0.205 0 0);
+  --popover: oklch(0.269 0 0);
+  --info: oklch(0.707 0.165 254.624);
+  --success: oklch(0.792 0.209 151.711);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-subtle: oklch(0.32 0.07 70 / 0.6);
+  --warning-subtle-foreground: oklch(0.962 0.059 95.617);
+  --warning-border: oklch(0.555 0.163 48.998);
+  --error: oklch(0.704 0.191 22.216);
+  --link: oklch(0.707 0.165 254.624);
+  --emphasis: oklch(0.931 0 0);
+  --emphasis-foreground: oklch(0.209 0 0);
+  --pop-shadow: 0 12px 32px oklch(0 0 0 / 0.5), 0 1px 3px oklch(0 0 0 / 0.4);
+  --proto-bg: oklch(0.22 0.03 350);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; background: var(--background); color: var(--foreground); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+.ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.s12 { width: 12px; height: 12px; } .s14 { width: 14px; height: 14px; } .s18 { width: 18px; height: 18px; } .s20 { width: 20px; height: 20px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 3px var(--info); } }
+.flash { animation: flash 1.2s ease 2; border-radius: 8px; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted-foreground); } .tert { color: var(--tertiary); }
+.ok { color: var(--success); } .bad { color: var(--error); } .inf { color: var(--info); } .warn { color: var(--warning); }
+.wfg { color: var(--warning-subtle-foreground); }
+.dots::after { content: '···'; letter-spacing: 1px; margin-left: 6px; color: var(--tertiary); animation: dots 1.2s steps(3) infinite; }
+@keyframes dots { 0% { opacity: .3 } 50% { opacity: 1 } 100% { opacity: .3 } }
+.new { outline: 1.5px dashed var(--anno); outline-offset: 2px; border-radius: 6px; }
+.hide-new .new { outline: none; }
+
+/* ---------- shell ---------- */
+.app { flex: 1; min-width: 0; display: flex; height: 100vh; position: relative; }
+.sidebar { width: 248px; flex-shrink: 0; background: var(--sidebar); display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
+.sidebar[hidden] { display: none; }
+.sb-top { display: flex; align-items: center; gap: 6px; padding: 2px 2px 8px; }
+.sb-new { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+.sb-new:hover { background: var(--accent); }
+.sb-search { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted-foreground); }
+.sb-search:hover { background: var(--accent); }
+.sb-group { font-size: 12px; color: var(--tertiary); padding: 10px 8px 4px; }
+.row { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.row:hover, .row.on { background: var(--accent); }
+.row .ttl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .ttl.yield { margin-right: 22px; }
+.row:hover .ttl.yield { margin-right: 0; }
+.row .ovl { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 3px; height: 20px; color: var(--tertiary); font-size: 11px; transition: opacity .15s; }
+.row:hover .ovl { opacity: 0; }
+.row .pill { flex-shrink: 0; border-radius: 999px; border: 1px solid var(--warning-border); background: var(--warning-subtle); color: var(--warning-subtle-foreground); font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 6px; }
+.row:hover .pill { display: none; }
+.row .acts { display: none; gap: 2px; }
+.row:hover .acts { display: flex; }
+.row .act { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--muted-foreground); }
+.row .act:hover { background: var(--accent); color: var(--foreground); }
+.dot5 { width: 5px; height: 5px; border-radius: 50%; background: var(--success); }
+
+.main { flex: 1; min-width: 480px; display: flex; flex-direction: column; position: relative; }
+.hdr { height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+.hdr > * { flex-shrink: 0; }
+.hdr > .model { flex-shrink: 1; min-width: 0; }
+.model .mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hdr .sp { flex: 1; }
+.ib { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted-foreground); position: relative; }
+.ib:hover, .ib.on { background: var(--accent); color: var(--foreground); }
+.ava { border-radius: 50%; display: grid; place-items: center; color: white; font-weight: 600; flex-shrink: 0; }
+.ava.agent { background: linear-gradient(135deg, oklch(0.78 0.03 250), oklch(0.62 0.03 260)); }
+.ava.user { background: linear-gradient(135deg, oklch(0.82 0.08 10), oklch(0.7 0.12 350)); }
+.prov { width: 18px; height: 18px; border-radius: 50%; background: oklch(0.6 0.2 264); display: grid; place-items: center; color: white; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+.prov.sm { width: 15px; height: 15px; font-size: 9px; }
+.model { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; font-size: 14px; padding: 4px 6px; border-radius: 8px; }
+.model:hover { background: var(--accent); }
+.wd { display: inline-flex; align-items: center; gap: 6px; color: var(--tertiary); font-size: 13px; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.hbtn:hover, .hbtn.on { background: var(--accent); color: var(--foreground); }
+.hbtn.warn { border-color: var(--warning-border); background: var(--warning-subtle); color: var(--warning-subtle-foreground); }
+.udot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--info); }
+
+/* ---------- messages ---------- */
+.msgs { flex: 1; overflow-y: auto; padding: 18px 0 12px; }
+.col { max-width: 840px; margin: 0 auto; padding: 0 40px; }
+.u { display: flex; justify-content: flex-end; align-items: flex-start; gap: 12px; margin: 10px 0 26px; }
+.u .bubble { background: var(--muted); padding: 9px 16px; border-radius: 14px; max-width: 72%; font-size: 15px; line-height: 1.6; }
+.a { margin: 6px 0 26px; }
+.a .who { display: flex; align-items: center; gap: 10px; }
+.a .who b { font-size: 15px; font-weight: 600; }
+.a .who .mdl { display: inline-flex; align-items: center; gap: 5px; color: var(--muted-foreground); font-size: 13px; }
+.a .body { padding-left: 42px; }
+.status { color: var(--muted-foreground); font-size: 13px; margin: 8px 0 10px; }
+.think { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; margin: 6px 0; white-space: nowrap; overflow: hidden; }
+.think span { flex-shrink: 0; }
+.think span + span { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--tertiary); }
+.txt { font-size: 15px; line-height: 1.7; margin: 8px 0; white-space: pre-wrap; }
+.txt code { font-family: var(--mono); font-size: 13px; background: var(--muted); padding: 1px 5px; border-radius: 5px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; line-height: 18px; padding: 0 8px; }
+button.badge:hover { color: var(--foreground); }
+.badge.warn { background: var(--warning-subtle); color: var(--warning-subtle-foreground); border: 1px solid var(--warning-border); }
+.sgroup { margin: 4px -8px 12px; }
+.sghead { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12px; color: var(--muted-foreground); }
+.sghead:hover { background: var(--accent); }
+.srow { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 6px; font-size: 14px; text-align: left; }
+.srow:hover, .srow.sel { background: var(--accent); }
+.srow .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .lab { flex-shrink: 0; font-size: 12px; color: var(--muted-foreground); }
+.bgtag { flex-shrink: 0; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; padding: 1px 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; background: oklch(0 0 0 / 0.02); padding: 6px 8px; font-size: 12px; color: var(--muted-foreground); }
+:root[data-theme="dark"] .chip { background: oklch(1 0 0 / 0.04); }
+.chip:hover { background: var(--muted); color: var(--foreground); }
+.chip.warn { background: var(--warning-subtle); color: var(--warning-subtle-foreground); }
+.note { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 13px; margin: 8px 0; }
+.toolcard { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; margin: 6px 0; }
+
+/* ---------- composer ---------- */
+.dock { flex-shrink: 0; padding: 0 0 18px; }
+.dock .col { display: flex; flex-direction: column; gap: 8px; }
+.composer { position: relative; border: 1px solid var(--border); border-radius: 18px; background: var(--card); padding: 14px 16px 10px; box-shadow: var(--shadow); }
+.composer textarea { width: 100%; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 15px; resize: none; height: 46px; }
+.composer textarea::placeholder { color: var(--tertiary); }
+.composer .cspin { position: absolute; top: 10px; right: 12px; color: var(--tertiary); }
+.crow { display: flex; align-items: center; gap: 14px; color: var(--muted-foreground); }
+.crow .sp { flex: 1; }
+.effort { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.ring { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); }
+.sendb { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--muted); color: var(--tertiary); }
+.sendb.go { background: var(--emphasis); color: var(--emphasis-foreground); }
+.sendb.stop { background: transparent; color: var(--foreground); }
+.perm { border-radius: 17px; border: 0.5px solid var(--border); padding: 10px; box-shadow: var(--shadow); background: color-mix(in srgb, var(--background) 88%, transparent); }
+.perm h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 4px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.perm .src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 0 4px; font-size: 12px; color: var(--muted-foreground); }
+.perm .src a { color: var(--link); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.perm .why { display: flex; gap: 6px; margin-top: 8px; padding: 0 4px; font-size: 12px; color: var(--warning-subtle-foreground); }
+.perm .pv { margin-top: 8px; border-radius: 12px; background: var(--muted); padding: 10px 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.perm .reason { display: inline-flex; align-items: center; gap: 4px; margin: 8px 4px 0; font-size: 12px; color: var(--muted-foreground); }
+.perm .pa { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; padding: 0 4px 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 10px; font-size: 13px; border: 1px solid var(--border); background: var(--background); white-space: nowrap; }
+.btn:hover { background: var(--accent); }
+.btn.em { background: var(--emphasis); color: var(--emphasis-foreground); border-color: transparent; }
+.btn.em:hover { filter: brightness(1.15); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted-foreground); }
+.btn.ghost:hover { color: var(--foreground); background: var(--accent); }
+.btn.sm { height: 26px; padding: 0 8px; font-size: 12px; border-radius: 8px; }
+.btn.danger { background: var(--error); color: white; border-color: transparent; }
+kbd { font-family: var(--mono); font-size: 11px; opacity: .7; }
+.card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.qd { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; font-size: 13px; }
+.qd + .qd { border-top: 1px solid var(--border-subtle); }
+.wait-h { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px 6px; font-size: 13px; }
+.wait-f { display: flex; justify-content: flex-end; padding: 6px 10px 10px; }
+
+/* ---------- prod queue area (AgentComposer queueContent): each element keeps its own prod margin ---------- */
+.qarea { display: flex; flex-direction: column; margin-bottom: -8px; }
+.qarea > .card { margin-bottom: 8px; }
+.qnotice { margin: 0 8px 6px; display: flex; align-items: center; gap: 8px; border: 0.5px solid var(--border); border-radius: 16px; padding: 6px 6px 6px 12px; background: color-mix(in srgb, var(--background) 88%, transparent); }
+.qnotice .msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.goal { margin-bottom: 8px; display: flex; align-items: center; gap: 2px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--background-subtle); padding-right: 4px; }
+.goal .in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; }
+.goal .obj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gbadge { flex-shrink: 0; border-radius: 6px; background: var(--muted); padding: 2px 8px; font-size: 12px; font-weight: 500; color: var(--success); }
+.qdeliv { margin-bottom: 8px; font-size: 12px; color: var(--muted-foreground); }
+.qalert { margin-bottom: 8px; display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--warning-border); border-radius: 6px; background: var(--warning-subtle); color: var(--warning-subtle-foreground); padding: 10px 12px; font-size: 14px; line-height: 20px; }
+.qalert .ai { margin-top: 2px; color: var(--warning); display: inline-flex; }
+.qalert .d { margin-top: 4px; font-size: 12px; opacity: .9; }
+
+/* ---------- prod queued follow-ups (QueuedFollowupsDock) ---------- */
+.qdock { margin: 0 8px 6px; border: 0.5px solid var(--border); border-radius: 16px; padding: 6px; background: color-mix(in srgb, var(--background) 88%, transparent); }
+.qdock-h { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+.qdock-h .tg { flex: 1; display: inline-flex; align-items: center; gap: 4px; height: 24px; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
+.qdock-h .chev { display: inline-flex; transition: transform .2s; }
+.qdock-h .chev.open { transform: rotate(90deg); }
+.ib6, .ib7 { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; background: none; border-radius: 6px; color: var(--muted-foreground); cursor: pointer; }
+.ib6 { width: 24px; height: 24px; } .ib7 { width: 28px; height: 28px; }
+.ib6:hover, .ib7:hover { background: var(--accent); color: var(--foreground); }
+.qdock-l { display: flex; flex-direction: column; gap: 4px; padding: 4px 3px 3px; max-height: 160px; overflow-y: auto; }
+.qitem { display: flex; align-items: center; gap: 6px; border-radius: 12px; background: color-mix(in oklab, var(--muted) 40%, transparent); padding: 6px 8px; }
+.qitem .grip, .qitem .qacts { display: inline-flex; flex-shrink: 0; color: var(--muted-foreground); opacity: 0; transition: opacity .15s; }
+.qitem:hover .grip, .qitem:hover .qacts { opacity: 1; }
+.qbody { flex: 1; min-width: 0; font-size: 14px; }
+.qtxt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qwait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--warning-subtle-foreground); }
+.qwait .btn { margin-left: auto; }
+
+/* ---------- variant B2: a second dock in the queued follow-ups style, expanding in place ---------- */
+.qdock-h .tg { min-width: 0; }
+.qdock-h .bnames { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qdock-h .tg .inf { display: inline-flex; flex-shrink: 0; }
+.qitem.brow { cursor: pointer; }
+.qitem.brow:hover { background: var(--accent); }
+.brow .bt { flex-shrink: 0; font-size: 14px; }
+.brow .last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted-foreground); }
+.brow .el { flex-shrink: 0; font-size: 12px; color: var(--tertiary); font-variant-numeric: tabular-nums; }
+.brow.ended .bt { color: var(--muted-foreground); }
+
+/* ---------- variant B1 (rejected): strip ---------- */
+.strip { overflow: hidden; }
+.strip-h { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
+.strip-h:hover { background: var(--accent); }
+.strow { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+.strow.wrow { background: var(--warning-subtle); }
+.strow.ended { color: var(--muted-foreground); }
+.strow .t { flex-shrink: 0; font-weight: 500; }
+.strow .last { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted-foreground); }
+.strow .el { font-size: 12px; color: var(--tertiary); font-variant-numeric: tabular-nums; }
+
+/* ---------- right pane ---------- */
+.pane { width: 44%; min-width: 400px; max-width: 760px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: var(--background); }
+.pane[hidden] { display: none; }
+.phdr { height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.phdr b { font-size: 15px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pbody { flex: 1; overflow-y: auto; }
+.crumb { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); color: var(--muted-foreground); font-size: 14px; }
+.crumb .c { flex: 1; min-width: 0; }
+.crumb .c b { font-weight: 400; color: var(--foreground); }
+.spill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; color: var(--foreground); }
+.psec { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); }
+.psec h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.bar { height: 4px; border-radius: 4px; background: var(--muted); position: relative; margin: 6px 0; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 1.5%; min-width: 5px; border-radius: 4px; background: var(--success); }
+.kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted-foreground); }
+.sysb { background: var(--muted); border-radius: 14px; padding: 12px 16px; margin-left: 40px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
+.flowa { padding: 14px 16px 24px; }
+.flowa b { font-size: 15px; }
+.trow { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 14px; margin: 8px 0; }
+.final { margin-top: 10px; font-size: 14px; line-height: 1.7; }
+.dlist { padding: 8px 8px 16px; }
+.dsec { font-size: 12px; color: var(--tertiary); padding: 10px 8px 6px; }
+.drow { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 8px; }
+.drow:hover { background: var(--accent); }
+.drow .t { font-size: 13px; line-height: 1.5; }
+.drow .s { font-size: 12px; color: var(--muted-foreground); }
+.ghost-sec { margin: 14px 8px 0; padding-top: 12px; border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--tertiary); }
+.tgrp { font-size: 12px; color: var(--tertiary); padding: 12px 8px 4px; }
+.titem { border-radius: 10px; }
+.titem.wrow { background: var(--warning-subtle); }
+.titem .last { padding: 0 8px 8px 30px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.titem .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 10px 30px; }
+
+/* ---------- overlays ---------- */
+.toast { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 20; background: var(--popover); box-shadow: var(--pop-shadow); border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; font-size: 13px; max-width: 460px; }
+.toast a { color: var(--link); cursor: pointer; white-space: nowrap; }
+.modal-bg { position: fixed; inset: 0; background: oklch(0 0 0 / 0.35); z-index: 60; display: grid; place-items: center; }
+.modal { width: 420px; background: var(--popover); border-radius: 16px; box-shadow: var(--pop-shadow); padding: 20px; font-size: 14px; }
+.modal h3 { margin: 0 0 8px; font-size: 16px; }
+.modal p { margin: 6px 0; color: var(--muted-foreground); }
+.modal ul { margin: 8px 0; padding-left: 18px; }
+.modal .ma { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.macalert { width: 270px; text-align: center; padding: 20px 16px 14px; background: color-mix(in srgb, var(--popover) 92%, transparent); }
+.macalert .appicon { width: 60px; height: 60px; border-radius: 14px; margin: 0 auto 12px; display: grid; place-items: center; background: linear-gradient(135deg, oklch(0.72 0.17 25), oklch(0.6 0.2 350)); color: white; font-weight: 700; font-size: 22px; }
+.macalert b { display: block; font-size: 13px; margin-bottom: 4px; }
+.macalert .d { font-size: 11px; color: var(--muted-foreground); }
+.macalert .ma { flex-direction: column; gap: 6px; margin-top: 14px; }
+.macalert .btn { height: 26px; border-radius: 6px; font-size: 13px; }
+.macalert .btn.blue { background: oklch(0.6 0.2 255); color: white; border-color: transparent; }
+
+/* ---------- prototype chrome (deliberately not Cherry styling) ---------- */
+.proto { overflow-x: hidden; width: 300px; flex-shrink: 0; background: var(--proto-bg); border-left: 3px solid var(--anno); padding: 14px 14px 90px; overflow-y: auto; font-size: 12.5px; color: var(--foreground); }
+.proto[hidden] { display: none; }
+.proto h1 { font-size: 13px; margin: 0 0 2px; color: var(--anno); }
+.proto h2 { font-size: 11px; margin: 14px 0 6px; color: var(--anno); letter-spacing: 0.06em; }
+.proto p { margin: 4px 0; } .proto ul { margin: 4px 0; padding-left: 16px; } .proto li { margin: 2px 0; }
+.steps { list-style: none; padding: 0 !important; margin: 0; counter-reset: s; }
+.steps li { counter-increment: s; padding: 5px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; }
+.steps li::before { content: counter(s); width: 14px; color: var(--tertiary); }
+.steps li:hover { background: var(--muted); }
+.steps li.on { background: var(--anno); color: white; } .steps li.on::before { color: white; }
+.steps li.done { color: var(--muted-foreground); }
+.pbtns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
+.pbtns button { min-width: 0; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--anno); color: var(--anno); border-radius: 6px; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+.pbtns button.main { background: var(--anno); color: white; }
+.state { font-family: var(--mono); font-size: 10.5px; line-height: 1.45; background: oklch(0 0 0 / 0.06); padding: 8px; border-radius: 6px; white-space: pre-wrap; margin: 0; }
+.switcher { position: fixed; bottom: 16px; left: 12px; z-index: 50; display: flex; align-items: center; gap: 4px; background: var(--anno); color: white; border-radius: 999px; padding: 4px; box-shadow: 0 6px 20px oklch(0 0 0 / 0.3); font-size: 13px; }
+.switcher button { color: white; width: 30px; height: 30px; border-radius: 50%; font-size: 16px; }
+.switcher button:hover { background: oklch(1 0 0 / 0.2); }
+.switcher span { padding: 0 8px; font-weight: 500; white-space: nowrap; }
+.protoToggle { position: fixed; top: 10px; right: 10px; z-index: 55; background: var(--anno); color: white; border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <section class="main" id="main">
+    <header class="hdr" id="hdr"></header>
+    <div id="overlay"></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="dock"><div class="col" id="dock"></div></div>
+  </section>
+  <aside class="pane" id="pane" hidden></aside>
+</div>
+<aside class="proto" id="proto"></aside>
+<button class="protoToggle" id="protoToggle" hidden>原型说明</button>
+<div class="switcher" id="switcher">
+  <button id="prevV" title="上一个方案 (←)">‹</button>
+  <span id="vlabel"></span>
+  <button id="nextV" title="下一个方案 (→)">›</button>
+</div>
+<div id="modal"></div>
+
+<script>
+// ---------- icons (lucide paths) ----------
+const P = {
+  spin: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  tri: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  cstop: '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  circle: '<circle cx="12" cy="12" r="10"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m18 15-6-6-6 6"/>', right: '<path d="m9 18 6-6-6-6"/>', left: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  pausec: '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>',
+  panelL: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  panelR: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  listc: '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+  flow: '<circle cx="5" cy="6" r="3"/><path d="M5 9v6"/><circle cx="5" cy="18" r="3"/><path d="M12 3v18"/><circle cx="19" cy="6" r="3"/><path d="M16 15.7A9 9 0 0 0 19 9"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  msgplus: '<path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 8v6"/><path d="M9 11h6"/>',
+  case: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  ext: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  term: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  hour: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  locate: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+}
+const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24">${P[n]}</svg>`
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const md = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>')
+
+// ---------- simulated data ----------
+const AGENT = 'Hazel'
+const SESSION = '审查 PR #26379'
+const MODEL_A = 'DeepSeek V4.1 Flash', MODEL_B = 'Claude Opus 5.5'
+const SYS = 'You are a subagent working for another agent, not for the user. Do the task below with your tools, then finish with one final message that reports the result in full — the other agent sees only that final message. You cannot ask the user questions and you cannot start subagents.\n\nTask:\n'
+const DEFS = {
+  review: {
+    title: '代码审查', agent: 'code-reviewer', ctx: '18,402 / 1,048,576 (2%)',
+    task: '审查 PR #26379 的改动，重点看结果归属逻辑和测试覆盖。最后用一段话列出发现的问题，不要修改任何文件。',
+    steps: [['file', '读取 control.ts'], ['term', '查看 PR 的改动范围'], ['file', '读取 control.test.ts'], ['file', '读取 ClaudeSdkConnection.ts'], ['file', '对照 finishTurn 的两条结算路径']],
+    result: '发现 2 个问题：① 嵌套子任务先结束、父任务唤醒又被拒绝时，同一回复会结算两次；② finishTurn 的 hasParent 分支没有测试覆盖。',
+    status: 'done'
+  },
+  tests: {
+    title: '运行相关测试', agent: 'test-runner', ctx: '9,876 / 1,048,576 (1%)',
+    task: '运行 agent-runtime-claude-code 包和 desktop runtime 的相关测试，报告失败的用例和原因。',
+    steps: [['term', '运行 control.test.ts'], ['term', '98 个用例通过'], ['term', '运行 desktopRuntime.integration.test.ts'], ['term', '已完成 31 / 39'], ['term', '1 个用例失败，继续收集原因']],
+    command: 'rm -rf node_modules/.vite',
+    policy: '永久删除',
+    result: '3 个用例失败，都在 desktopRuntime.integration.test.ts，断言的是「后台运行时会话仍忙」。',
+    status: 'failed'
+  }
+}
+const TEXT = {
+  u1: '帮我审查一下 PR #26379，再跑一下相关测试。都放后台跑，我先问点别的。',
+  think1: 'The user wants both jobs in the background so they can keep chatting. I will start two subagents with background: true…',
+  m1: '好的，两项都放到后台了喵～它们跑完会在下面汇报，这期间你可以继续问别的。',
+  u2: '顺便解释一下 missing-result-origin 是什么意思？',
+  m2: '`missing-result-origin` 表示运行时拿到了一个后台子任务的结果，却找不到是哪次工具调用发起的它。宿主不敢猜，就记一条警告、保持「来源未知」，主智能体也就不会被唤醒。',
+  fold: '另外，「代码审查」刚好跑完，发现 2 个问题：\n1. 嵌套子任务先结束、父任务的唤醒又被拒绝时，同一条回复会结算两次。\n2. `finishTurn` 里 `hasParent` 分支没有测试覆盖。\n第一处正好和 missing-result-origin 有关，建议单独开 issue。',
+  u3: '把 control.ts 从头到尾逐段讲一遍。',
+  m3: '`control.ts` 主要分三块。第一块是 `createControl`，负责把 SDK 消息转成宿主事件；它维护一张 toolUseId 到任务的映射，',
+  u4: '把第 1 个问题和修复方案发到 PR #26379 的评论里。',
+  wake: '「运行相关测试」跑完了：3 个用例失败，都在 `desktopRuntime.integration.test.ts`，断言的是「后台运行时会话仍忙」。这正是我们要改的行为，改完需要同步更新这几处断言。',
+  m4: '已在 PR #26379 留言。第 1 个问题的根因在 `finishTurn`：父任务的唤醒被拒绝后，嵌套子任务的结算没有去重。修复方案是把结算记录挂到回复上，第二次结算直接返回已有结果。'
+}
+const VARIANTS = {
+  A: { name: '消息尾部标签（现状延伸）', desc: [
+    '和 prod 一样：运行中的后台任务是最后一条助手消息下方的一排小标签，有新消息就跟着移到最新一条。',
+    '点标签或子任务行，右侧打开 Flow；Flow 顶部的状态旁边加一个「停止」。',
+    '右侧面板默认的「详情」页里加一节「后台任务」，可以逐个停止（prod 现有的任务列表）。',
+    '改动最小：标签补上「待确认」状态，汇报放到底部。'
+  ] },
+  B1: { name: '输入框上方任务条（已否决）', desc: [
+    '<b>已否决</b>，留作产品文档里的反例截图。',
+    '否决原因：输入框上方这块区域 prod 已经放了额度提示、目标面板、投递状态、压缩警告和排队消息。任务条和排队消息是两个长得像的列表，挨在一起容易点错「停止」和「移除」；全部展开时对话区被压得很小（看第 7 步）。',
+    '后台任务集中在输入框上方的任务条里，翻到对话哪里都看得见，可以收起成一行。',
+    '每行有最近一步、耗时、「查看」和「停止」；等待确认的那行变黄。',
+    '跑完的任务留在条里标「已汇报」，可以跳到汇报或清掉。'
+  ] },
+  B2: { name: '输入框上方一行', desc: [
+    '输入框上方只占一行，样式照 prod 的「排队中」：同样的圆角卡片、左右缩进和标题行，写「后台任务 (N) · 任务名」。没有运行中的任务时这一行消失。',
+    '展开方式也和「排队中」一样：点标题行在原地展开，默认折叠。每行是状态、任务名、最近一步和耗时，点行打开 Flow，悬停出现「停止」。',
+    '这一行紧贴在「排队中」上方，两张卡片排在一起；额度提示、目标面板等 prod 已有的东西在它上面。说明栏底部可以打开它们一起看。',
+    '改了要重连的设置（比如启用 MCP）后，等待发送的消息并进「排队中」，标明在等后台任务，「停止任务并立即发送」放在那条消息上，不再单独加卡片。',
+    '消息底部不再放任务标签。'
+  ] },
+  C: { name: '标题栏按钮 + 右侧「后台任务」', desc: [
+    '标题栏加一个「后台任务 N」按钮；有新汇报时亮蓝点，有待确认时变黄。',
+    '点开右侧面板的「后台任务」页：按「待确认 / 运行中 / 已结束」分组，点一行进 Flow，可停止、定位发起消息。',
+    '对话里不额外占位；底部汇报的标签可以点，直接打开对应任务。',
+    '改了要重连的设置后，等待发送的消息和 B2 一样并进「排队中」，不再单独加卡片。'
+  ] }
+}
+const STEPS = [
+  { label: '用户提出请求，要求放到后台跑', run() { push({ kind: 'user', text: TEXT.u1 }) } },
+  { label: '主智能体启动两个后台子任务，这条回复立即收尾', run() { launch() } },
+  { label: '用户接着提问，新一轮马上开始', run() { setElapsed({ review: 40, tests: 38 }); startTurn(TEXT.u2, TEXT.m2, false) } },
+  { label: '回答途中「代码审查」完成 → 结果并进这条回复', run() { complete('review', 74); finishTurn() } },
+  { label: '下一轮答到一半，用户点停止 → 只停这一轮', run() { setElapsed({ tests: 96 }); startTurn(TEXT.u3, TEXT.m3, false); stopTurn() } },
+  { label: '「运行相关测试」要删缓存目录（rm -rf，自动模式下也要批准）→ 输入框换成批准卡片', run() { setElapsed({ tests: 121 }); requestApproval('tests') } },
+  { label: '用户启用了 GitHub MCP 再发消息（要重连）→ 等后台任务结束，或停止并立即发送', run() {
+    if (S.tasks.tests?.status === 'approval') decide('tests', true)
+    setElapsed({ tests: 160 }); S.pendingSetting = 'GitHub MCP'; send(TEXT.u4)
+  } },
+  { label: '「运行相关测试」完成 → 底部新开汇报；排着的消息随后带着新 MCP 发出', run() { complete('tests', 203) } }
+]
+
+// ---------- prod elements already in the queue area (toggled from the panel) ----------
+const CROWD_KEYS = ['quota', 'goal', 'delivery', 'compaction', 'queue']
+const CROWD_NAMES = { quota: '额度提示', goal: '目标面板', delivery: '投递状态', compaction: '压缩失败', queue: '排队消息' }
+const CROWD_QUEUE = ['顺手把 CHANGELOG 也更新一下', '改完之后跑一遍 typecheck']
+let CROWD = new Set()
+const crowdQuota = () => `<div class="qnotice" role="status"><span class="warn" style="display:inline-flex">${ic('clock', 's14')}</span><div class="msg">套餐额度已用完，待重置<span class="muted" style="margin-left:6px">下次恢复：2026/12/7 08:00:00</span></div><button class="btn sm">查看用量</button><button class="btn sm">切换模型</button></div>`
+const crowdGoal = () => `<section class="goal"><div class="in">${ic('target', 's16')}<span class="obj">把 PR #26379 审查出的问题全部修完，并让相关测试通过</span><span class="gbadge">活跃</span></div><button class="ib7" title="暂停">${ic('pause', 's14')}</button><button class="ib7" title="清除">${ic('trash', 's14')}</button></section>`
+const crowdDelivery = () => '<div class="qdeliv" role="status">已接受</div>'
+const crowdCompaction = () => `<div class="qalert"><span class="ai">${ic('tri', 's16')}</span><div><div style="font-weight:500">上下文压缩失败</div><div class="d">Compaction request timed out after 120s</div></div></div>`
+
+// ---------- state ----------
+let S, uid = 0, gen = 0
+function reset(keep) {
+  uid = 0; gen++
+  S = { timeline: [], tasks: {}, turn: null, queue: [], drafts: [], model: MODEL_A, pendingSetting: null,
+    pane: { open: false, view: keep.variant === 'C' ? 'tasks' : 'details', flow: null }, sidebar: keep.sidebar ?? true, proto: keep.proto ?? true,
+    stripOpen: true, bOpen: false, queueOpen: null, groupOpen: true, unread: new Set(), dismissed: new Set(), dialog: null, toast: null, step: -1,
+    variant: keep.variant, theme: keep.theme, marks: keep.marks ?? true }
+}
+const nid = () => 'n' + ++uid
+function push(item) { item.id = nid(); S.timeline.push(item); return item }
+const msgById = (id) => S.timeline.find((i) => i.id === id)
+const later = (ms, fn) => { const g = gen; setTimeout(() => { if (g === gen) fn() }, ms) }
+function setElapsed(map) { for (const [k, v] of Object.entries(map)) if (S.tasks[k]?.status === 'running') S.tasks[k].elapsed = v }
+function steps(t) { const s = DEFS[t.key].steps; return live(t) ? s.slice(0, Math.min(s.length, 1 + Math.floor(t.elapsed / 25))) : s }
+const fmt = (s) => s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分钟 ${s % 60} 秒`
+const live = (t) => t.status === 'running' || t.status === 'approval'
+const liveTasks = () => Object.values(S.tasks).filter(live)
+const pendingApproval = () => Object.values(S.tasks).find((t) => t.status === 'approval')
+function toast(html) { S.toast = html; const mark = html; later(4500, () => { if (S.toast === mark) { S.toast = null; render() } }) }
+const isNew = () => S.marks ? 'new' : ''
+
+// ---------- actions ----------
+function launch() {
+  const m = push({ kind: 'assistant', model: S.model, think: TEXT.think1, blocks: [{ t: 'text', text: TEXT.m1 }], subtasks: ['review', 'tests'] })
+  for (const key of ['review', 'tests']) S.tasks[key] = { key, title: DEFS[key].title, status: 'running', elapsed: 4, msg: m.id, result: null, reportMsg: null, approvalMsg: null }
+}
+function startTurn(userText, reply, auto = true) {
+  push({ kind: 'user', text: userText })
+  const m = push({ kind: 'assistant', model: S.model, streaming: true, elapsed: 3, blocks: [{ t: 'text', text: reply }] })
+  S.turn = { msg: m.id }
+  if (auto) later(1800, () => { if (S.turn?.msg === m.id) { finishTurn(); render() } })
+}
+function finishTurn() {
+  const m = S.turn && msgById(S.turn.msg)
+  if (m) m.streaming = false
+  S.turn = null
+  if (S.queue.length) { const next = S.queue.shift(); startTurn(next, simReply(next)) } else release()
+}
+function stopTurn() {
+  const m = S.turn && msgById(S.turn.msg)
+  if (!m) return
+  m.streaming = false; m.blocks.push({ t: 'stopped' }); S.turn = null
+  if (S.queue.length) { const next = S.queue.shift(); startTurn(next, simReply(next)) } else release()
+}
+const simReply = (text) => text === TEXT.u4 ? TEXT.m4 : `（原型模拟回复）收到：「${text}」。`
+function send(text) {
+  text = text.trim(); if (!text) return
+  if (S.pendingSetting && liveTasks().length) { S.drafts.push(text); return }
+  if (S.turn) { S.queue.push(text); return }
+  if (S.pendingSetting) S.pendingSetting = null
+  startTurn(text, simReply(text))
+}
+// A setting that needs a reconnect applies once no background work holds the connection.
+function release() {
+  if (!S.pendingSetting || liveTasks().length || S.turn) return
+  S.pendingSetting = null
+  const drafts = S.drafts.splice(0)
+  if (!drafts.length) return
+  startTurn(drafts[0], simReply(drafts[0]))
+  S.queue.push(...drafts.slice(1))
+}
+function requestApproval(key) {
+  const t = S.tasks[key]; if (!t || t.status !== 'running') return
+  t.status = 'approval'
+  const m = push({ kind: 'assistant', model: S.model, origin: { key, kind: 'approval' }, blocks: [{ t: 'approval', task: key, state: 'pending' }] })
+  t.approvalMsg = m.id
+}
+function decide(key, ok) {
+  const t = S.tasks[key]; if (!t || t.status !== 'approval') return
+  msgById(t.approvalMsg).blocks.find((x) => x.t === 'approval').state = ok ? 'approved' : 'denied'
+  t.status = 'running'
+}
+function complete(key, elapsed) {
+  const t = S.tasks[key]; if (!t || !live(t)) return
+  if (t.status === 'approval') decide(key, true)
+  t.status = DEFS[key].status; t.elapsed = elapsed; t.result = DEFS[key].result
+  if (S.turn) {
+    const m = msgById(S.turn.msg)
+    m.blocks.push({ t: 'result', task: key }, { t: 'text', text: TEXT.fold })
+    t.reportMsg = m.id
+  } else {
+    const m = push({ kind: 'assistant', model: S.model, origin: { key, kind: 'report' }, blocks: [{ t: 'text', text: TEXT.wake }] })
+    t.reportMsg = m.id; S.unread.add(key)
+    release()
+  }
+}
+function stopTask(key) {
+  const t = S.tasks[key]; if (!t || !live(t)) return
+  if (t.status === 'approval') msgById(t.approvalMsg).blocks.find((x) => x.t === 'approval').state = 'stopped'
+  t.status = 'stopped'; t.result = '你停止了这个任务。'
+  release()
+}
+// Model and effort apply live (#26602): the next message uses them, running background tasks keep theirs.
+function changeModel() {
+  if (S.model === MODEL_B) return toast(`${ic('info', 's14 inf')}<span>原型里只演示一次换模型，点「重置」再试</span>`)
+  S.model = MODEL_B; toast(`${ic('check', 's14 ok')}<span>已换成 ${MODEL_B}</span>`)
+}
+function enableMcp() {
+  if (S.pendingSetting) return
+  if (liveTasks().length) S.pendingSetting = 'GitHub MCP'
+  else toast(`${ic('check', 's14 ok')}<span>已启用 GitHub MCP</span>`)
+}
+function openFlow(key) { S.unread.delete(key); S.pane = { open: true, view: 'flow', flow: key, back: S.pane.open ? S.pane.view : null } }
+function jump(id) {
+  render()
+  const el = document.getElementById(id)
+  if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
+}
+
+// ---------- shared renderers ----------
+function statusIcon(t, cls = 's14') {
+  if (t.status === 'running') return `<span class="inf">${ic('spin', cls + ' spin')}</span>`
+  if (t.status === 'approval') return `<span class="warn">${ic('shield', cls)}</span>`
+  if (t.status === 'done') return `<span class="ok">${ic('check', cls)}</span>`
+  if (t.status === 'failed') return `<span class="bad">${ic('tri', cls)}</span>`
+  return `<span class="tert">${ic('cstop', cls)}</span>`
+}
+const statusLabel = (t) => ({ running: '运行中', approval: '待确认', done: '完成', failed: '失败', stopped: '已取消' })[t.status]
+const lastStep = (t) => { const s = steps(t); return s[s.length - 1][1] }
+const elSpan = (t) => `<span class="el" data-task="${t.key}">${fmt(t.elapsed)}</span>`
+function avatar(kind, size) { return `<span class="ava ${kind}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px">${kind === 'agent' ? 'H' : 'E'}</span>` }
+function subtaskGroup(m) {
+  const ts = m.subtasks.map((k) => S.tasks[k])
+  const done = ts.filter((t) => t.status === 'done').length, failed = ts.filter((t) => t.status === 'failed').length, stopped = ts.filter((t) => t.status === 'stopped').length
+  const all = done === ts.length
+  const head = `<button class="sghead" data-act="group">${ic(S.groupOpen ? 'down' : 'right', 's14')}<span>子任务</span><span>${all ? `· ${done} 项已完成` : `${done} / ${ts.length} 已完成`}${failed ? ` · ${failed} 失败` : ''}${stopped ? ` · ${stopped} 已取消` : ''}</span></button>`
+  const rows = S.groupOpen ? ts.map((t) => `<button class="srow ${S.pane.open && S.pane.view === 'flow' && S.pane.flow === t.key ? 'sel' : ''}" id="card-${t.key}" data-act="flow" data-task="${t.key}">${statusIcon(t)}<span class="t">${esc(t.title)}</span><span class="bgtag ${isNew()}">后台</span>${t.status === 'done' ? '' : `<span class="lab">${statusLabel(t)}</span>`}<span class="tert">${ic('right', 's14')}</span></button>`).join('') : ''
+  return `<div class="sgroup">${head}<div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">${rows}</div></div>`
+}
+function originBadge(item) {
+  if (!item.origin) return ''
+  const t = S.tasks[item.origin.key]
+  const approval = item.origin.kind === 'approval'
+  const label = approval ? `${ic('shield', 's12')} 后台任务 · ${esc(t.title)} 请求批准` : `${ic('inbox', 's12')} 后台任务 · ${esc(t.title)} ${t.status === 'failed' ? '已结束' : '已完成'}`
+  const cls = `badge ${approval ? 'warn' : ''} ${isNew()}`
+  return S.variant === 'C' ? `<button class="${cls}" data-act="flow" data-task="${t.key}">${label} ›</button>` : `<span class="${cls}">${label}</span>`
+}
+function approvalBlock(b) {
+  const t = S.tasks[b.task]
+  const state = b.state === 'pending' ? `<span class="warn">${ic('shield', 's14')}</span><span class="muted">等待工具权限决定...</span>`
+    : b.state === 'approved' ? `<span class="ok">${ic('check', 's14')}</span><span class="muted">已允许</span>`
+    : b.state === 'denied' ? `<span class="bad">${ic('x', 's14')}</span><span class="muted">已拒绝</span>`
+    : `<span class="tert">${ic('cstop', 's14')}</span><span class="muted">任务已停止</span>`
+  return `<div class="toolcard" id="appr-${t.key}">${ic('term', 's14 muted')}<span>Bash</span><span class="mono muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(DEFS[t.key].command)}</span>${state}</div>`
+}
+function renderMsgs() {
+  const v = V[S.variant]
+  const anchor = [...S.timeline].reverse().find((i) => i.kind === 'assistant')
+  return '<div class="col">' + S.timeline.map((it) => {
+    if (it.kind === 'user') return `<div class="u" id="msg-${it.id}"><div class="bubble">${md(it.text)}</div>${avatar('user', 30)}</div>`
+    const blocks = it.blocks.map((b, i) => {
+      if (b.t === 'text') return `<div class="txt">${md(b.text)}</div>`
+      if (b.t === 'result') { const t = S.tasks[b.task]; return `<div class="note ${isNew()}">${ic('inbox', 's14')} 收到后台任务结果：${esc(t.title)} · ${statusLabel(t)}</div>` }
+      if (b.t === 'approval') return approvalBlock(b)
+      if (b.t === 'stopped') return `<div class="note">${ic('cstop', 's14')} 已停止</div>`
+    }).join('')
+    const status = it.streaming ? `<div class="status">正在处理 · <span class="tel" data-msg="${it.id}">${fmt(it.elapsed)}</span></div>` : ''
+    const think = it.think ? `<div class="think"><span>已深度思考</span><span>${esc(it.think)}</span>${ic('down', 's14')}</div>` : ''
+    const group = it.subtasks ? subtaskGroup(it) : ''
+    const typing = it.streaming ? `<div class="note dots">我在整理回复</div>` : ''
+    const tail = S.variant === 'A' && anchor === it ? v.tail() : ''
+    return `<div class="a" id="msg-${it.id}"><div class="who">${avatar('agent', 30)}<b>${AGENT}</b><span class="mdl"><span class="prov sm">${it.model.startsWith('Claude') ? 'A' : 'D'}</span>${it.model}</span>${originBadge(it)}</div><div class="body">${status}${think}${blocks}${group}${typing}${tail}</div></div>`
+  }).join('') + '</div>'
+}
+function renderSidebar() {
+  const el = document.getElementById('sidebar')
+  el.hidden = !S.sidebar
+  if (!S.sidebar) return
+  const n = liveTasks().length
+  const mine = pendingApproval() ? { pill: true } : S.turn ? { ovl: `${ic('spin', 's12 spin')}` } : n ? { ovl: `<span class="${isNew()}" style="display:inline-flex;align-items:center;gap:3px" title="${n} 个后台任务运行中">${ic('layers', 's12')}${n}</span>` } : null
+  const row = (id, name, st, on) => `<div class="row ${on ? 'on' : ''}"><span class="ttl ${st?.ovl ? 'yield' : ''}">${esc(name)}</span>${st?.pill ? '<span class="pill">待确认</span>' : ''}${st?.ovl ? `<span class="ovl">${st.ovl}</span>` : ''}<span class="acts"><button class="act" title="固定任务">${ic('pin', 's14')}</button><button class="act" title="归档" data-act="archive" data-sess="${id}">${ic('archive', 's14')}</button></span></div>`
+  el.innerHTML = `
+    <div class="sb-top"><button class="sb-new">${ic('pen', 's14')} 新任务</button><button class="sb-search" title="搜索任务">${ic('search', 's14')}</button></div>
+    <div class="sb-group">今天</div>
+    ${row('pr', SESSION, mine, true)}
+    ${row('vitest', '迁移 Vitest 5', { ovl: `<span class="${isNew()}" style="display:inline-flex;align-items:center;gap:3px">${ic('layers', 's12')}1</span>` })}
+    ${row('focus', '焦点样式第 2 层', { ovl: '<span class="dot5"></span>' })}
+    <div class="sb-group">昨天</div>
+    ${row('weekly', '周报草稿', null)}
+    ${row('dock', 'macOS 隐藏 Dock 图标', null)}`
+}
+function renderHeader() {
+  const v = V[S.variant]
+  document.getElementById('hdr').innerHTML = `
+    <button class="ib" data-act="sidebar" title="侧边栏">${ic('panelL', 's18')}</button>
+    ${avatar('agent', 26)}<b style="font-size:15px">${AGENT}</b>
+    <button class="model"><span class="prov">${S.model.startsWith('Claude') ? 'A' : 'D'}</span><span class="mt">${S.model} | ${S.model.startsWith('Claude') ? 'Anthropic' : '深度求索'}</span>${ic('down', 's14 muted')}</button>
+    ${S.pendingSetting ? `<span class="badge warn ${isNew()}">${ic('hour', 's12')} ${S.pendingSetting} 待生效</span>` : S.pane.open ? '' : `<span class="wd">${ic('ban', 's14')} 不使用工作目录</span>`}
+    <span class="sp"></span>
+    ${v.headerExtra ? v.headerExtra() : ''}
+    <button class="ib" title="网络搜索">${ic('globe', 's18')}</button>
+    <button class="ib" title="待办">${ic('listc', 's18')}</button>
+    <button class="ib" title="流程">${ic('flow', 's18')}</button>
+    ${S.pane.open ? '' : `<button class="ib" data-act="pane" title="右侧面板">${ic('panelR', 's18')}</button>`}`
+}
+const queueOpen = () => S.queueOpen ?? (!!V[S.variant].mergeDrafts && S.drafts.length > 0)
+function queueDock(merge) {
+  const items = (CROWD.has('queue') ? CROWD_QUEUE : []).map((text) => ({ text, i: -1, draft: false, sample: true }))
+  items.push(...S.queue.map((text, i) => ({ text, i, draft: false })))
+  if (merge) items.push(...S.drafts.map((text, i) => ({ text, i, draft: true })))
+  if (!items.length) return ''
+  const waiting = merge && S.drafts.length > 0, open = queueOpen(), n = liveTasks().length
+  const row = (it) => `<div class="qitem ${it.draft ? isNew() : ''}"><span class="grip">${ic('grip', 's14')}</span>
+    <div class="qbody"><span class="qtxt">${esc(it.text)}</span>${it.draft ? `<div class="qwait">${ic('hour', 's12')}<span>启用 ${S.pendingSetting} 要重启会话连接，等 ${n} 个后台任务结束后发送</span><button class="btn sm" data-act="stopsend">${ic('cstop', 's12')} 停止任务并立即发送</button></div>` : ''}</div>
+    <span class="qacts">${it.draft ? '' : `<button class="ib7" title="插入消息">${ic('arrowUp', 's14')}</button><button class="ib7" title="编辑">${ic('pencil', 's14')}</button>`}<button class="ib7" title="移除" ${it.sample ? '' : `data-act="${it.draft ? 'undraft' : 'unqueue'}" data-i="${it.i}"`}>${ic('x', 's14')}</button></span></div>`
+  return `<div class="qdock"><div class="qdock-h"><button class="tg" data-act="qtoggle">排队中 (${items.length})${waiting ? `<span class="wfg ${isNew()}">· 等后台任务结束</span>` : ''}<span class="chev ${open ? 'open' : ''}">${ic('right', 's14')}</span></button><button class="ib6" title="暂停自动发送">${ic('pause', 's14')}</button></div>${open ? `<div class="qdock-l">${items.map(row).join('')}</div>` : ''}</div>`
+}
+function draftsCard() {
+    const n = liveTasks().length
+    return `<div class="card ${isNew()}"><div class="wait-h"><span class="warn" style="margin-top:2px">${ic('hour', 's14')}</span><span>启用 <b>${S.pendingSetting}</b> 需要重启会话连接，会在 <b>${n} 个后台任务</b>结束后生效，下面的消息届时发出。</span></div>
+      ${S.drafts.map((d, i) => `<div class="qd"><span class="muted">待发送</span><span style="flex:1">${esc(d)}</span><button class="btn ghost sm" data-act="undraft" data-i="${i}" title="取消发送">${ic('x', 's12')}</button></div>`).join('')}
+      <div class="wait-f"><button class="btn sm" data-act="stopsend">${ic('cstop', 's12')} 停止 ${n} 个后台任务并立即发送</button></div></div>`
+}
+function permCard(ap) {
+  const d = DEFS[ap.key]
+  return `<div class="perm"><h2><span class="muted">${ic('shield')}</span>需要你的批准</h2>
+      <div class="src"><span>来自</span><span>子代理</span><a data-act="flow" data-task="${ap.key}">${esc(ap.title)}${ic('ext', 's12')}</a><span class="bgtag">后台任务</span></div>
+      <div class="why">${ic('tri', 's12')}<span>${esc(d.policy)}</span></div>
+      <div class="reason" style="margin-top:2px">${ic('down', 's12')} 命中命令详情</div>
+      <div class="pv">${esc(d.command)}</div>
+      <div class="reason">${ic('down', 's12')} 拒绝原因（可选）</div>
+      <div class="pa"><button class="btn" data-act="deny" data-task="${ap.key}">拒绝</button><button class="btn em" data-act="approve" data-task="${ap.key}">允许 <kbd>↵</kbd></button></div></div>`
+}
+function renderDock() {
+  const v = V[S.variant]
+  const parts = []
+  const ap = pendingApproval()
+  // Prod swaps the whole composer layer, queue area included, for the approval override (ComposerCore).
+  if (ap) parts.push(permCard(ap))
+  else {
+    // Prod order: quota notices, goal panel, delivery status, compaction alert, queued follow-ups.
+    const q = [
+      CROWD.has('quota') && crowdQuota(),
+      CROWD.has('goal') && crowdGoal(),
+      CROWD.has('delivery') && crowdDelivery(),
+      CROWD.has('compaction') && crowdCompaction(),
+      v.dock && v.dock(),
+      queueDock(v.mergeDrafts),
+      !v.mergeDrafts && S.drafts.length && draftsCard(),
+      v.above && v.above()
+    ].filter(Boolean).join('')
+    if (q) parts.push(`<div class="qarea">${q}</div>`)
+    const typing = document.getElementById('input')?.value ?? ''
+    const busy = !!S.turn
+    parts.push(`<div class="composer">${busy ? `<span class="cspin">${ic('spin', 's14 spin')}</span>` : ''}
+      <textarea id="input" placeholder="${busy ? '智能体运行中 — Return 排队发送，⌘Return 立即引导' : S.pendingSetting && liveTasks().length ? '输入消息，会等后台任务结束、新设置生效后发送' : '输入消息，输入 / 搜索路径或命令，输入 @ 引用文件或会话'}">${esc(typing)}</textarea>
+      <div class="crow">${ic('msgplus', 's18')}${ic('case', 's18')}${ic('plus', 's18')}<span class="sp"></span>
+        <span class="effort">${ic('gauge', 's14')}高${ic('down', 's12')}</span><span class="ring"></span>${ic('mic', 's18')}
+        <button class="sendb ${busy && !typing.trim() ? 'stop' : typing.trim() ? 'go' : ''}" id="send" title="${busy ? '停止' : '发送'}">${busy && !typing.trim() ? ic('pausec', 's20') : ic('arrowUp', 's14')}</button></div></div>`)
+  }
+  const dock = document.getElementById('dock')
+  const hadFocus = document.activeElement?.id === 'input'
+  dock.innerHTML = parts.join('')
+  const input = document.getElementById('input')
+  if (input) {
+    input.addEventListener('input', () => { const b = document.getElementById('send'); const has = input.value.trim(); b.className = 'sendb ' + (S.turn && !has ? 'stop' : has ? 'go' : ''); b.innerHTML = S.turn && !has ? ic('pausec', 's20') : ic('arrowUp', 's14') })
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value); input.value = ''; render() } })
+    if (hadFocus) { input.focus(); input.setSelectionRange(input.value.length, input.value.length) }
+  }
+}
+
+// ---------- right pane ----------
+function flowView(t) {
+  const d = DEFS[t.key]
+  const rows = steps(t).map(([i, s], idx, arr) => `<div class="trow">${ic(i, 's14')}<span class="${live(t) && idx === arr.length - 1 && t.status === 'running' ? 'dots' : ''}">${esc(s)}</span></div>`).join('')
+  const tail = t.status === 'approval' ? `<div class="trow wfg">${ic('shield', 's14')}<span>等待你批准运行命令</span></div>` : !live(t) ? `<div class="final">${esc(t.result)}</div>` : ''
+  const stopBtn = live(t) ? `<button class="btn sm ${isNew()}" data-act="stop" data-task="${t.key}">${ic('cstop', 's12')} 停止</button>` : ''
+  return `<div class="phdr"><button class="ib" data-act="back" title="返回">${ic('left', 's18')}</button><b>${esc(t.title)}</b><button class="ib" data-act="pane" title="右侧面板">${ic('panelR', 's18')}</button></div>
+    <div class="pbody"><div class="crumb">${ic('bot', 's18')}<span class="c">主任务 › <b>${esc(t.title)}</b></span>${stopBtn}<span class="spill">${statusIcon(t)}${statusLabel(t)}</span></div>
+    <div class="psec"><h4>上下文用量</h4><div class="bar"><i></i></div><div class="kv"><span>${d.ctx}</span><span>deepseek:deepseek-flash</span></div></div>
+    <div class="psec"><h4>系统</h4><div class="sysb">${esc(SYS + d.task)}</div></div>
+    <div class="flowa"><b>${esc(t.title)}</b><div class="status">${live(t) ? `正在处理 · ${elSpan(t)}` : `${statusLabel(t)} · ${fmt(t.elapsed)}`}</div>${rows}${tail}</div></div>`
+}
+function paneHeader(title) { return `<div class="phdr"><b>${title}</b><button class="ib" data-act="pane" title="右侧面板">${ic('panelR', 's18')}</button></div>` }
+function detailsView() {
+  const all = Object.values(S.tasks).sort((a, b) => live(b) - live(a))
+  const rows = all.map((x) => `<div class="drow">${statusIcon(x)}<div style="flex:1;min-width:0;cursor:pointer" data-act="flow" data-task="${x.key}"><div class="t">${x.status === 'approval' ? '<span class="wfg">等待你批准运行命令</span>' : live(x) ? esc(lastStep(x)) : esc(x.title)}</div><div class="s">${esc(x.title)} · ${DEFS[x.key].agent} · ${live(x) ? elSpan(x) : fmt(x.elapsed)}</div></div>${live(x) ? `<button class="ib" style="width:24px;height:24px" title="停止任务" data-act="stop" data-task="${x.key}">${ic('cstop', 's14')}</button>` : ''}</div>`).join('')
+  return `${paneHeader('详情')}<div class="pbody"><div class="dlist"><div class="dsec">子智能体</div>${rows || '<div class="dsec">暂无</div>'}<div class="ghost-sec">上下文用量 · 工作区 · 待办（原型省略）</div></div></div>`
+}
+
+// ---------- variants ----------
+const V = {}
+V.A = {
+  tail() {
+    const ts = liveTasks()
+    if (!ts.length) return ''
+    return `<div class="chips">${ts.map((t) => t.status === 'approval'
+      ? `<button class="chip warn ${isNew()}" data-act="flow" data-task="${t.key}">${ic('shield', 's12')} ${esc(t.title)} · 待确认</button>`
+      : `<button class="chip" data-act="flow" data-task="${t.key}">${ic('spin', 's12 spin')} ${esc(t.title)}</button>`).join('')}</div>`
+  },
+  pane() { const t = S.pane.flow && S.tasks[S.pane.flow]; return S.pane.view === 'flow' && t ? flowView(t) : detailsView() }
+}
+V.B1 = {
+  above() {
+    const ts = Object.values(S.tasks).filter((t) => !S.dismissed.has(t.key))
+    if (!ts.length) return ''
+    const r = ts.filter((t) => t.status === 'running').length, a = ts.filter((t) => t.status === 'approval').length, d = ts.length - r - a
+    const head = [r && `${r} 个运行中`, a && `<span class="wfg">${a} 个待确认</span>`, d && `${d} 个已结束`].filter(Boolean).join(' · ')
+    const rows = S.stripOpen ? ts.map((t) => {
+      const acts = t.status === 'approval'
+        ? `<button class="btn ghost sm" data-act="flow" data-task="${t.key}">${ic('eye', 's12')} 查看</button><button class="btn ghost sm" data-act="stop" data-task="${t.key}">${ic('cstop', 's12')} 停止</button>`
+        : t.status === 'running'
+        ? `<button class="btn ghost sm" data-act="flow" data-task="${t.key}">${ic('eye', 's12')} 查看</button><button class="btn ghost sm" data-act="stop" data-task="${t.key}">${ic('cstop', 's12')} 停止</button>`
+        : `${t.reportMsg ? `<button class="btn ghost sm" data-act="jump" data-target="msg-${t.reportMsg}">查看汇报 ↓</button>` : ''}<button class="btn ghost sm" data-act="dismiss" data-task="${t.key}" title="清掉">${ic('x', 's12')}</button>`
+      const last = t.status === 'approval' ? '<span class="wfg">等待你批准运行命令</span>' : live(t) ? esc(lastStep(t)) : t.status === 'stopped' ? '已停止' : '已汇报'
+      return `<div class="strow ${t.status === 'approval' ? 'wrow' : ''} ${live(t) ? '' : 'ended'}">${statusIcon(t)}<span class="t">${esc(t.title)}</span><span class="last">${last}</span>${live(t) ? elSpan(t) : `<span class="el">${fmt(t.elapsed)}</span>`}${acts}</div>`
+    }).join('') : ''
+    return `<div class="card strip ${isNew()}"><div class="strip-h" data-act="strip">${ic('layers', 's14')} 后台任务 · ${head}<span style="flex:1"></span>${ic(S.stripOpen ? 'down' : 'up', 's14')}</div>${rows}</div>`
+  },
+  pane() { const t = S.pane.flow && S.tasks[S.pane.flow]; return S.pane.view === 'flow' && t ? flowView(t) : detailsView() }
+}
+V.B2 = {
+  mergeDrafts: true,
+  dock() {
+    const ts = liveTasks()
+    if (!ts.length) return ''
+    const ended = Object.values(S.tasks).filter((t) => !live(t))
+    const row = (t) => `<div class="qitem brow ${live(t) ? '' : 'ended'}" data-act="flow" data-task="${t.key}">${statusIcon(t)}<span class="bt">${esc(t.title)}</span><span class="last">${t.status === 'approval' ? '<span class="wfg">等待你批准运行命令</span>' : live(t) ? esc(lastStep(t)) : t.status === 'stopped' ? '已停止' : '已汇报'}</span>${live(t) ? elSpan(t) : `<span class="el">${fmt(t.elapsed)}</span>`}<span class="qacts">${live(t)
+      ? `<button class="ib7" title="停止任务" data-act="stop" data-task="${t.key}">${ic('cstop', 's14')}</button>`
+      : t.reportMsg ? `<button class="btn ghost sm" data-act="jump" data-target="msg-${t.reportMsg}">查看汇报 ↓</button>` : ''}</span></div>`
+    return `<div class="qdock ${isNew()}"><div class="qdock-h"><button class="tg" data-act="btoggle">${statusIcon(ts[0], 's12')}<span>后台任务 (${ts.length})</span><span class="bnames">· ${ts.map((t) => esc(t.title)).join('、')}</span><span class="chev ${S.bOpen ? 'open' : ''}">${ic('right', 's14')}</span></button></div>${S.bOpen ? `<div class="qdock-l">${[...ts, ...ended].map(row).join('')}</div>` : ''}</div>`
+  },
+  pane() { const t = S.pane.flow && S.tasks[S.pane.flow]; return S.pane.view === 'flow' && t ? flowView(t) : detailsView() }
+}
+V.C = {
+  mergeDrafts: true,
+  headerExtra() {
+    if (!Object.keys(S.tasks).length) return ''
+    const n = liveTasks().length, a = !!pendingApproval()
+    return `<button class="hbtn ${a ? 'warn' : ''} ${S.pane.open && S.pane.view === 'tasks' ? 'on' : ''} ${isNew()}" data-act="opentasks" style="position:relative">${a ? ic('shield', 's14') : n ? ic('spin', 's14 spin') : ic('layers', 's14')} 后台任务${n ? ` ${n}` : ''}${S.unread.size && !a ? '<span class="udot"></span>' : ''}</button>`
+  },
+  pane() {
+    const t = S.pane.flow && S.tasks[S.pane.flow]
+    if (S.pane.view === 'flow' && t) return flowView(t)
+    if (S.pane.view !== 'tasks') return detailsView()
+    const all = Object.values(S.tasks)
+    const item = (t) => {
+      const acts = [
+        live(t) && `<button class="btn sm" data-act="stop" data-task="${t.key}">${ic('cstop', 's12')} 停止</button>`,
+        t.reportMsg && `<button class="btn ghost sm" data-act="jump" data-target="msg-${t.reportMsg}">查看汇报 ↓</button>`,
+        `<button class="btn ghost sm" data-act="jump" data-target="card-${t.key}">${ic('locate', 's12')} 发起消息</button>`
+      ].filter(Boolean).join('')
+      return `<div class="titem ${t.status === 'approval' ? 'wrow' : ''}"><button class="srow" data-act="flow" data-task="${t.key}">${statusIcon(t)}<span class="t">${esc(t.title)}</span>${S.unread.has(t.key) ? '<span class="dot5" style="background:var(--info)"></span>' : ''}<span class="lab">${statusLabel(t)} · ${live(t) ? elSpan(t) : fmt(t.elapsed)}</span><span class="tert">${ic('right', 's14')}</span></button>
+        <div class="last">${t.status === 'approval' ? '<span class="wfg">等待你批准运行命令</span>' : live(t) ? esc(lastStep(t)) : esc(t.result)}</div><div class="acts">${acts}</div></div>`
+    }
+    const groups = [['待确认', all.filter((t) => t.status === 'approval')], ['运行中', all.filter((t) => t.status === 'running')], ['已结束', all.filter((t) => !live(t))]].filter(([, ts]) => ts.length)
+    return `${paneHeader('后台任务')}<div class="pbody"><div class="dlist">${groups.length ? groups.map(([g, ts]) => `<div class="tgrp">${g}</div>${ts.map(item).join('')}`).join('') : '<div class="tgrp">这个任务还没有后台子任务</div>'}</div></div>`
+  }
+}
+
+// ---------- render ----------
+function renderModal() {
+  const d = S.dialog, el = document.getElementById('modal')
+  if (!d) { el.innerHTML = ''; return }
+  if (d.kind === 'quit') {
+    el.innerHTML = `<div class="modal-bg"><div class="modal macalert"><div class="appicon">C</div><b>仍有任务正在运行。</b><div class="d">退出将中断正在执行的 AI 请求和后台任务。</div><div class="ma"><button class="btn blue" data-act="close">继续运行</button><button class="btn" data-act="quitok">中断并退出</button></div></div></div>`
+    return
+  }
+  const tasks = d.sess === 'pr' ? liveTasks().map((t) => t.title) : ['依赖兼容性扫描']
+  const name = d.sess === 'pr' ? SESSION : '迁移 Vitest 5'
+  el.innerHTML = `<div class="modal-bg"><div class="modal"><h3>归档「${esc(name)}」？</h3><p>这个任务还有 <b style="color:var(--foreground)">${tasks.length} 个后台子任务</b>在运行：</p><ul>${tasks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>归档会停止它们。会话可以在 设置 → 归档 中恢复，停止的子任务不会恢复。</p><div class="ma"><button class="btn" data-act="close">取消</button><button class="btn danger" data-act="archiveok">停止并归档</button></div></div></div>`
+}
+function renderProto() {
+  const el = document.getElementById('proto')
+  el.hidden = !S.proto
+  document.getElementById('protoToggle').hidden = S.proto
+  const v = VARIANTS[S.variant]
+  document.getElementById('vlabel').textContent = `${S.variant} · ${v.name}`
+  if (!S.proto) return
+  const st = { step: S.step + 1, turn: S.turn ? 'open' : 'idle', model: S.model, pendingSetting: S.pendingSetting,
+    tasks: Object.fromEntries(Object.values(S.tasks).map((t) => [t.key, `${t.status} · ${t.elapsed}s`])), queue: S.queue, waiting: S.drafts }
+  el.innerHTML = `
+    <h1>PROTOTYPE · 后台子任务异步呈现</h1>
+    <p class="muted">照 prod 的智能体页面做的本地原型，数据和交互都是模拟的。<span style="outline:1.5px dashed var(--anno);border-radius:4px;padding:0 3px">虚线框</span> = 相对 prod 新增的东西。</p>
+    <h2>方案 ${S.variant} · ${v.name}</h2>
+    <ul>${v.desc.map((d) => `<li>${d}</li>`).join('')}</ul>
+    <h2>各方案共用</h2>
+    <ul>
+      <li>主智能体这一轮结束，回复就收尾，输入框立刻能发</li>
+      <li>空闲时到的结果：底部新开一条，带「后台任务」标签；回复开着时到的：并进当前回复</li>
+      <li>停止按钮只停当前这一轮，后台任务继续</li>
+      <li>批准请求沿用 prod：输入框换成「需要你的批准」，输入框上方那块区域也一起换掉；会话列表显示「待确认」</li>
+      <li>会话列表：只剩后台任务在跑时显示 ≋N；归档有后台任务的会话先确认（prod 平时是直接归档 + 撤销）</li>
+      <li>换模型、推理强度：下一条消息马上用新设置，正在跑的后台任务继续用原来的模型（前置依赖 #26602）</li>
+      <li>启用 MCP 等必须重连的设置：消息等后台任务结束，或「停止并立即发送」</li>
+    </ul>
+    <h2>剧本（点击跳到任意一步）</h2>
+    <ol class="steps">${STEPS.map((s, i) => `<li class="${i === S.step ? 'on' : i < S.step ? 'done' : ''}" data-step="${i}">${s.label}</li>`).join('')}</ol>
+    <div class="pbtns"><button data-pact="prev">上一步</button><button class="main" data-pact="next">下一步</button><button data-pact="reset">重置</button></div>
+    <h2>输入框上方 prod 已有的东西</h2>
+    <p class="muted" style="margin:0">打开后和后台任务一起摆在输入框上方，顺序照 prod。</p>
+    <div class="pbtns">${CROWD_KEYS.slice(0, 3).map((k) => `<button class="${CROWD.has(k) ? 'main' : ''}" data-pact="crowd" data-k="${k}">${CROWD_NAMES[k]}</button>`).join('')}</div>
+    <div class="pbtns">${CROWD_KEYS.slice(3).map((k) => `<button class="${CROWD.has(k) ? 'main' : ''}" data-pact="crowd" data-k="${k}">${CROWD_NAMES[k]}</button>`).join('')}<button data-pact="crowd" data-k="all">${CROWD.size === CROWD_KEYS.length ? '全部关闭' : '全部打开'}</button></div>
+    <h2>可以自己试</h2>
+    <ul><li>发消息；回复进行中点输入框右下角停止</li><li>点子任务行、标签看 Flow，在 Flow 顶部停止</li><li>悬停会话行 → 归档图标</li><li>← / → 切换方案</li></ul>
+    <div class="pbtns"><button data-pact="model">模拟：换模型</button><button data-pact="mcp">模拟：启用 MCP</button><button data-pact="quit">模拟：退出应用</button></div>
+    <div class="pbtns"><button data-pact="marks">${S.marks ? '隐藏' : '显示'}新增标记</button><button data-pact="theme">${S.theme === 'dark' ? '亮色' : '暗色'}</button><button data-pact="hide">收起说明</button></div>
+    <h2>待定</h2>
+    <ul><li>单独停止一个后台任务后，要不要让主智能体知道（原型：不唤醒）</li><li>不在这个会话时来了汇报，要不要系统通知</li><li>已结束的任务在任务区留多久</li></ul>
+    <h2>当前状态</h2>
+    <pre class="state">${esc(JSON.stringify(st, null, 2))}</pre>`
+}
+function render() {
+  const v = V[S.variant]
+  document.documentElement.dataset.theme = S.theme
+  document.body.classList.toggle('hide-new', !S.marks)
+  renderSidebar(); renderHeader()
+  const msgs = document.getElementById('msgs')
+  const nearBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80
+  msgs.innerHTML = renderMsgs()
+  renderDock()
+  document.getElementById('overlay').innerHTML = S.toast ? `<div class="toast">${S.toast}</div>` : ''
+  const pane = document.getElementById('pane')
+  pane.hidden = !S.pane.open
+  pane.innerHTML = S.pane.open ? v.pane() : ''
+  renderModal()
+  if (nearBottom) msgs.scrollTop = msgs.scrollHeight
+  renderProto()
+  const url = new URL(location.href)
+  url.searchParams.set('variant', S.variant); url.searchParams.set('step', String(S.step + 1))
+  if (S.theme === 'dark') url.searchParams.set('theme', 'dark'); else url.searchParams.delete('theme')
+  if (CROWD.size) url.searchParams.set('crowd', [...CROWD].join(',')); else url.searchParams.delete('crowd')
+  try { history.replaceState(null, '', url) } catch {}
+}
+function gotoStep(n) {
+  reset({ variant: S.variant, theme: S.theme, sidebar: S.sidebar, proto: S.proto, marks: S.marks })
+  // Only the last step's toast is relevant to what is on screen.
+  for (let i = 0; i <= n; i++) { S.toast = null; STEPS[i].run(); S.step = i }
+  render()
+  const msgs = document.getElementById('msgs'); msgs.scrollTop = msgs.scrollHeight
+}
+
+// ---------- events ----------
+document.addEventListener('click', (e) => {
+  const p = e.target.closest('[data-pact]'), st = e.target.closest('[data-step]')
+  if (st) return gotoStep(Number(st.dataset.step))
+  if (p) {
+    const a = p.dataset.pact
+    if (a === 'next') return gotoStep(Math.min(STEPS.length - 1, S.step + 1))
+    if (a === 'prev') return gotoStep(Math.max(0, S.step - 1))
+    if (a === 'reset') return gotoStep(0)
+    if (a === 'theme') S.theme = S.theme === 'dark' ? 'light' : 'dark'
+    if (a === 'crowd') { const k = p.dataset.k; if (k === 'all') CROWD = new Set(CROWD.size === CROWD_KEYS.length ? [] : CROWD_KEYS); else if (!CROWD.delete(k)) CROWD.add(k) }
+    if (a === 'marks') S.marks = !S.marks
+    if (a === 'hide') S.proto = false
+    if (a === 'model') changeModel()
+    if (a === 'mcp') enableMcp()
+    if (a === 'quit') { if (S.turn || liveTasks().length) S.dialog = { kind: 'quit' }; else toast(`${ic('info', 's14 inf')}<span>没有运行中的任务，直接退出（原型不会真的退出）</span>`) }
+    return render()
+  }
+  if (e.target.id === 'protoToggle') { S.proto = true; return render() }
+  if (e.target.closest('#send')) {
+    const i = document.getElementById('input')
+    if (S.turn && !i.value.trim()) stopTurn()
+    else { send(i.value); i.value = '' }
+    return render()
+  }
+  const el = e.target.closest('[data-act]')
+  if (!el) return
+  const a = el.dataset.act, k = el.dataset.task
+  e.stopPropagation()
+  if (a === 'flow') openFlow(k)
+  else if (a === 'stop') stopTask(k)
+  else if (a === 'approve') decide(k, true)
+  else if (a === 'deny') decide(k, false)
+  else if (a === 'jump') { S.unread.clear(); return jump(el.dataset.target) }
+  else if (a === 'group') S.groupOpen = !S.groupOpen
+  else if (a === 'strip') S.stripOpen = !S.stripOpen
+  else if (a === 'btoggle') S.bOpen = !S.bOpen
+  else if (a === 'qtoggle') S.queueOpen = !queueOpen()
+  else if (a === 'dismiss') S.dismissed.add(k)
+  else if (a === 'sidebar') S.sidebar = !S.sidebar
+  else if (a === 'pane') S.pane = S.pane.open ? { ...S.pane, open: false } : { open: true, view: S.variant === 'C' ? 'tasks' : 'details', flow: null }
+  else if (a === 'back') S.pane = { open: true, view: S.pane.back ?? (S.variant === 'C' ? 'tasks' : 'details'), flow: null }
+  else if (a === 'opentasks') { S.pane = S.pane.open && S.pane.view === 'tasks' ? { ...S.pane, open: false } : { open: true, view: 'tasks', flow: null }; S.unread.clear() }
+  else if (a === 'unqueue') S.queue.splice(Number(el.dataset.i), 1)
+  else if (a === 'undraft') S.drafts.splice(Number(el.dataset.i), 1)
+  else if (a === 'stopsend') for (const t of liveTasks()) stopTask(t.key)
+  else if (a === 'archive') {
+    const busy = el.dataset.sess === 'pr' ? liveTasks().length > 0 : el.dataset.sess === 'vitest'
+    if (busy) S.dialog = { kind: 'archive', sess: el.dataset.sess }
+    else toast(`<span>已归档 ${esc(el.closest('.row').querySelector('.ttl').textContent)}</span><a>撤销</a>`)
+  }
+  else if (a === 'close') S.dialog = null
+  else if (a === 'archiveok') {
+    const d = S.dialog; S.dialog = null
+    const n = d.sess === 'pr' ? liveTasks().length : 1
+    if (d.sess === 'pr') for (const t of liveTasks()) stopTask(t.key)
+    toast(`<span>（原型）已停止 ${n} 个后台子任务，会话没有真的归档</span>`)
+  }
+  else if (a === 'quitok') { S.dialog = null; toast(`${ic('info', 's14 inf')}<span>（原型）不会真的退出。下次打开时，这些任务会显示为已中断</span>`) }
+  render()
+})
+function cycle(d) { const ks = Object.keys(VARIANTS); S.variant = ks[(ks.indexOf(S.variant) + d + ks.length) % ks.length]; gotoStep(Math.max(0, S.step)) }
+document.getElementById('prevV').onclick = () => cycle(-1)
+document.getElementById('nextV').onclick = () => cycle(1)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.dialog) { S.dialog = null; return render() }
+  const t = document.activeElement
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+  if (e.key === 'ArrowLeft') cycle(-1)
+  if (e.key === 'ArrowRight') cycle(1)
+})
+setInterval(() => {
+  let structural = false
+  for (const t of Object.values(S.tasks)) {
+    if (t.status !== 'running') continue
+    const before = steps(t).length
+    t.elapsed++
+    if (steps(t).length !== before) structural = true
+  }
+  for (const m of S.timeline) if (m.streaming) m.elapsed++
+  if (structural && !S.dialog && document.activeElement?.id !== 'input') return render()
+  for (const el of document.querySelectorAll('.el[data-task]')) { const t = S.tasks[el.dataset.task]; if (t) el.textContent = fmt(t.elapsed) }
+  for (const el of document.querySelectorAll('.tel')) { const m = msgById(el.dataset.msg); if (m) el.textContent = fmt(m.elapsed) }
+}, 1000)
+
+// ---------- boot ----------
+const params = new URLSearchParams(location.search)
+const crowdParam = params.get('crowd')
+CROWD = new Set(crowdParam === 'all' ? CROWD_KEYS : (crowdParam ?? '').split(',').filter((k) => CROWD_KEYS.includes(k)))
+S = { variant: VARIANTS[params.get('variant')] ? params.get('variant') : 'A', theme: params.get('theme') === 'dark' ? 'dark' : 'light', sidebar: true, proto: true, marks: true }
+gotoStep(Math.max(0, Math.min(STEPS.length, Number(params.get('step') || 1)) - 1))
+</script>
+</body>
+</html>
