@@ -48,7 +48,7 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <body>
 <header>
   <h1>PR #25706 keyboard focus: base vs head</h1>
-  <p>Base: main <code>d0cf5ca5ca</code> (the PR's merge base). Head: <code>9e8e8a474b</code>. The three API gateway accordion stops were captured on it; stops on a text field and in the knowledge add-source dialog on <code>885633049a</code>; the rest on <code>d502d66858</code>. The three commits after <code>d502d66858</code> touch only those stops. 269 stops.</p>
+  <p>Head: <code>99127f71aa</code>, rebased onto main <code>3669f2913d</code>. Recaptured on both: the groups Checkable controls, Composer, Menus and popups, and Translate (light and dark), plus the new stops for controls inside an editor and the call chain span tabs, with base main <code>3669f2913d</code>. The other stops keep their earlier captures, with base main <code>d0cf5ca5ca</code>: the three API gateway accordion stops, the URL field in the knowledge add-source dialog, and the code viewer fold buttons at <code>9e8e8a474b</code>; the other text-field stops and the rest of that dialog at <code>885633049a</code>; the rest at <code>d502d66858</code>, including all forced-colors shots. The commits since then touch only the recaptured stops; the rebases changed nothing else in focus styling. 278 stops.</p>
   <p>Text fields (text inputs, textareas, and editors) match <code>:focus-visible</code> on a click too, so on head they show focus in <code>--input-ring</code>, derived from the user's theme color; keyboard-only focus keeps the blue <code>--ring</code>. Both revisions use the profile's theme color <code>#ba4b61</code>. On base, <code>--ring</code> is the fixed brand green at 40%, not the theme color, so base fields drawn with <code>border-ring</code> show light green and those drawn with <code>border-primary</code> show <code>#ba4b61</code>.</p>
   <p>Electron dev build on macOS, UI language English (the profile follows the system language), viewport 1280×800 CSS px at devicePixelRatio 2, same seeded profile on both revisions.</p>
   <p>Focus is given as keyboard focus (<code>focus({ focusVisible: true })</code>, or real Tab and arrow keys where noted). Dark shots are shown on #181818 because the macOS window is translucent. Forced colors: the app relaunched with Chromium's <code>--force-high-contrast</code>, which applies a real forced-colors palette, and the capture sets the CDP media emulation to <code>forced-colors: active</code> (Playwright otherwise emulates <code>none</code> when it attaches, which switches the palette off). Forced-colors shots are taken in the light theme.</p>
@@ -56,7 +56,7 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
   <p>Flags come from a probe of the focused element. On head, <em>no outline</em> means the focused element itself draws no outline: focus shows another way, such as a highlight, an underline, or a halo on a wrapper or child. <em>clipped</em> names the sides an ancestor cuts off. Base often draws focus with box-shadow rings, which the probe does not read, so base gets no outline flag.</p>
 </header>
 <div class="layout">
-<nav aria-label="Groups"><ul><li><a href="#review">Scenarios the review asked for</a></li><li><a href="#head-flags">Head shots with a flag</a> <span class="count">2</span></li></ul><hr><ul><li><a href="#main-new-controls">Controls main added since the last rebase</a> <span class="count">16</span></li>
+<nav aria-label="Groups"><ul><li><a href="#review">Scenarios the review asked for</a></li><li><a href="#head-flags">Head shots with a flag</a> <span class="count">5</span></li></ul><hr><ul><li><a href="#main-new-controls">Controls main added since the last rebase</a> <span class="count">16</span></li>
 <li><a href="#ui-buttons-badges">Buttons, badges, and the ring color</a> <span class="count">9</span></li>
 <li><a href="#ui-checkable">Checkable controls</a> <span class="count">12</span></li>
 <li><a href="#ui-text-fields">Text fields and selects</a> <span class="count">11</span></li>
@@ -64,15 +64,15 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <li><a href="#ui-layout">Accordions, scroll areas, and layout primitives</a> <span class="count">8</span></li>
 <li><a href="#resource-lists">Topic, session, and task lists</a> <span class="count">14</span></li>
 <li><a href="#chat-messages">Message blocks and frame</a> <span class="count">12</span></li>
-<li><a href="#chat-markdown-citations">Markdown links, citations, and code blocks</a> <span class="count">10</span></li>
+<li><a href="#chat-markdown-citations">Markdown links, citations, and code blocks</a> <span class="count">13</span></li>
 <li><a href="#chat-tools">Tool calls and traces</a> <span class="count">6</span></li>
-<li><a href="#chat-panes">Right panes and agent details</a> <span class="count">10</span></li>
-<li><a href="#composer">Composer</a> <span class="count">9</span></li>
+<li><a href="#chat-panes">Right panes and agent details</a> <span class="count">12</span></li>
+<li><a href="#composer">Composer</a> <span class="count">10</span></li>
 <li><a href="#composer-pickers">Quick panel, model selector, and pickers</a> <span class="count">10</span></li>
 <li><a href="#app-shell">App shell, tab bar, and navbars</a> <span class="count">24</span></li>
 <li><a href="#settings-general">Settings pages</a> <span class="count">10</span></li>
 <li><a href="#settings-providers">Provider, MCP, and skill settings</a> <span class="count">11</span></li>
-<li><a href="#knowledge">Knowledge</a> <span class="count">14</span></li>
+<li><a href="#knowledge">Knowledge</a> <span class="count">17</span></li>
 <li><a href="#translate">Translate</a> <span class="count">15</span></li>
 <li><a href="#paintings">Paintings</a> <span class="count">6</span></li>
 <li><a href="#marketplace-resources">Marketplace and resource catalog</a> <span class="count">13</span></li>
@@ -81,8 +81,8 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <li><a href="#global-search-history">Global search, history, and diagnostics</a> <span class="count">12</span></li>
 <li><a href="#windows">Other windows</a> <span class="count">4</span></li></ul></nav>
 <main>
-<section id="review"><h2>Scenarios the review asked for</h2><ul class="review"><li><strong>A Topics row at the scroll edge</strong>: <a href="#resource-lists--topics-scroll-top-edge">Topic list scrolled: active row at the top edge (arrow keys)</a>; <a href="#resource-lists--topics-scroll-bottom-edge">Topic list scrolled: active row at the bottom edge (arrow keys)</a></li><li><strong>The listbox after its group is collapsed</strong>: <a href="#resource-lists--topics-listbox-collapsed">Topic list: listbox after collapsing the group of the selected topic (Tab)</a></li><li><strong>A plain Markdown link beside a linked citation badge</strong>: <a href="#chat-markdown-citations--md-link">Markdown text link, beside citation badges (temp topic: Cherry Studio)</a>; <a href="#chat-markdown-citations--citation-badge-linked">Linked web citation badge (temp topic, badge 1)</a>; <a href="#chat-markdown-citations--citation-badge-neighbor">Linked web citation badge with an adjacent badge (temp topic, badge 2)</a></li><li><strong>Checked or invalid controls</strong>: <a href="#ui-checkable--checkbox-checked">Checkbox, checked (Data settings: Clear cache dialog)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a>; <a href="#ui-checkable--segmented-selected">Segmented control, selected segment (Appearance: Conversation list position, Left)</a>; <a href="#ui-checkable--toggle-group-on">Toggle group, pressed item (Archive: Filter by type, All)</a>; <a href="#ui-text-fields--input-invalid">Input, invalid (New scheduled task: empty Name after Save)</a></li></ul></section>
-<section id="head-flags"><h2>Head shots with a flag</h2><ul class="review"><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (light) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (dark) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li></ul></section>
+<section id="review"><h2>Scenarios the review asked for</h2><ul class="review"><li><strong>A Topics row at the scroll edge</strong>: <a href="#resource-lists--topics-scroll-top-edge">Topic list scrolled: active row at the top edge (arrow keys)</a>; <a href="#resource-lists--topics-scroll-bottom-edge">Topic list scrolled: active row at the bottom edge (arrow keys)</a></li><li><strong>The listbox after its group is collapsed</strong>: <a href="#resource-lists--topics-listbox-collapsed">Topic list: listbox after collapsing the group of the selected topic (Tab)</a></li><li><strong>A plain Markdown link beside a linked citation badge</strong>: <a href="#chat-markdown-citations--md-link">Markdown text link, beside citation badges (temp topic: Cherry Studio)</a>; <a href="#chat-markdown-citations--citation-badge-linked">Linked web citation badge (temp topic, badge 1)</a>; <a href="#chat-markdown-citations--citation-badge-neighbor">Linked web citation badge with an adjacent badge (temp topic, badge 2)</a></li><li><strong>Halo room in Add Data Source: source tab and URL field</strong>: <a href="#knowledge--dialog-source-tab-import">Add Data Source dialog: &quot;Import notes&quot; source tab</a>; <a href="#knowledge--dialog-url-field">Add Data Source dialog: URL field (empty)</a>; <a href="#knowledge--dialog-url-field-invalid">Add Data Source dialog: URL field with an invalid line</a></li><li><strong>Checked or invalid controls</strong>: <a href="#ui-checkable--checkbox-checked">Checkbox, checked (Data settings: Clear cache dialog)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a>; <a href="#ui-checkable--segmented-selected">Segmented control, selected segment (Appearance: Conversation list position, Left)</a>; <a href="#ui-checkable--toggle-group-on">Toggle group, pressed item (Archive: Filter by type, All)</a>; <a href="#ui-text-fields--input-invalid">Input, invalid (New scheduled task: empty Name after Save)</a></li><li><strong>API gateway Advanced Settings trigger at the bottom of the settings page</strong>: <a href="#ui-layout--accordion-trigger-closed">Accordion trigger, closed (API gateway &quot;Advanced settings&quot;)</a></li><li><strong>Controls inside an editor keep the blue ring</strong>: <a href="#composer--token-remove-button">Composer: inline skill token, remove button (keyboard focus inside the editor)</a>; <a href="#knowledge--note-codeblock-language">New note editor: code block language picker (keyboard focus inside the editor)</a></li><li><strong>Switch off and on: the 1px ring-colored edge with the halo</strong>: <a href="#ui-checkable--switch-off">Switch, off (Appearance: Wide layout mode)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a></li><li><strong>Call chain span detail tabs: halo room in the tab row</strong>: <a href="#chat-panes--trace-span-tab-active">Call chain span details: active tab (Inputs)</a>; <a href="#chat-panes--trace-span-tab-inactive">Call chain span details: inactive tab (Outputs)</a></li></ul></section>
+<section id="head-flags"><h2>Head shots with a flag</h2><ul class="review"><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (forced) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (light) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (dark) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (light) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (dark) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li></ul></section>
 <section id="main-new-controls"><h2>Controls main added since the last rebase</h2><details class="notes"><summary>Capture notes</summary><h4>main-new-controls (lane b; base d0cf5ca5ca, head d502d66858)</h4>
 <p>17 stops x light/dark = 34 shots per revision, all focused=true. Group files are unchanged by the PR; this reads main's own change.</p>
 <ul>
@@ -1546,6 +1546,54 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
     <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="chat-markdown-citations/head/citation-badge-keyboard-topic-forced.png" target="_blank"><img src="chat-markdown-citations/head/citation-badge-keyboard-topic-forced.png" width="713" loading="lazy" alt="Linked web citation badge in an assistant answer (keyboard topic), forced, head"></a></figure>
   </div>
 </article>
+<article class="stop" id="chat-markdown-citations--code-fold-button">
+  <h3><a href="#chat-markdown-citations--code-fold-button">Code viewer fold button, first foldable line (JSON test topic)</a></h3>
+  <p class="note">Head: the row gets overflow-clip-margin 3px, so the halo is not cut by its paint containment, and the button is positioned so its halo stays above the next token in forced colors.</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-light.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-light.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-light.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-light.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-dark.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-dark.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-dark.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-dark.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), dark, head"></a></figure>
+  </div>
+<div class="mode mode-forced"><div class="mode-label">forced colors</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-forced.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-forced.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), forced, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-forced.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-forced.png" width="778" loading="lazy" alt="Code viewer fold button, first foldable line (JSON test topic), forced, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="chat-markdown-citations--code-fold-button-nested">
+  <h3><a href="#chat-markdown-citations--code-fold-button-nested">Code viewer fold button, nested line (JSON test topic)</a></h3>
+  
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-nested-light.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-nested-light.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-nested-light.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-nested-light.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-nested-dark.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-nested-dark.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-nested-dark.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-nested-dark.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), dark, head"></a></figure>
+  </div>
+<div class="mode mode-forced"><div class="mode-label">forced colors</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-nested-forced.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-nested-forced.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), forced, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-markdown-citations/head/code-fold-button-nested-forced.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-nested-forced.png" width="778" loading="lazy" alt="Code viewer fold button, nested line (JSON test topic), forced, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="chat-markdown-citations--code-fold-button-wrapped">
+  <h3><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a></h3>
+  <p class="note">Wrapped rows set contain: content, which clips to the row box; head adds overflow-clip-margin 3px so the halo stays whole.</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-wrapped-light.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-wrapped-light.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), light, base"></a></figure>
+    <figure><figcaption>head <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></figcaption><a href="chat-markdown-citations/head/code-fold-button-wrapped-light.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-wrapped-light.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-wrapped-dark.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-wrapped-dark.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), dark, base"></a></figure>
+    <figure><figcaption>head <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></figcaption><a href="chat-markdown-citations/head/code-fold-button-wrapped-dark.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-wrapped-dark.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), dark, head"></a></figure>
+  </div>
+<div class="mode mode-forced"><div class="mode-label">forced colors</div>
+    <figure><figcaption>base </figcaption><a href="chat-markdown-citations/base/code-fold-button-wrapped-forced.png" target="_blank"><img src="chat-markdown-citations/base/code-fold-button-wrapped-forced.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), forced, base"></a></figure>
+    <figure><figcaption>head <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></figcaption><a href="chat-markdown-citations/head/code-fold-button-wrapped-forced.png" target="_blank"><img src="chat-markdown-citations/head/code-fold-button-wrapped-forced.png" width="778" loading="lazy" alt="Code viewer fold button with Wrap code on (rows use paint containment), forced, head"></a></figure>
+  </div>
+</article>
 <article class="stop" id="chat-markdown-citations--table-toolbar-button">
   <h3><a href="#chat-markdown-citations--table-toolbar-button">Markdown table toolbar button (keyboard topic)</a></h3>
   <p class="note">Head shows the toolbar on :focus-within so the button is visible when focused; base toolbar stays opacity 0.</p>
@@ -1810,6 +1858,30 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
     <figure><figcaption>base </figcaption><a href="chat-panes/base/details-customize-drag-handle-dark.png" target="_blank"><img src="chat-panes/base/details-customize-drag-handle-dark.png" width="249" loading="lazy" alt="Session details, customize sections: row drag handle (Plan), dark, base"></a></figure>
     <figure><figcaption>head </figcaption><a href="chat-panes/head/details-customize-drag-handle-dark.png" target="_blank"><img src="chat-panes/head/details-customize-drag-handle-dark.png" width="249" loading="lazy" alt="Session details, customize sections: row drag handle (Plan), dark, head"></a></figure>
   </div>
+</article>
+<article class="stop" id="chat-panes--trace-span-tab-active">
+  <h3><a href="#chat-panes--trace-span-tab-active">Call chain span details: active tab (Inputs)</a></h3>
+  <p class="note">Head: the tab row scroller gains a cancelled 1px padding so the 3px halo is not cut at the top, bottom, and first tab's left edge</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="chat-panes/base/trace-span-tab-active-light.png" target="_blank"><img src="chat-panes/base/trace-span-tab-active-light.png" width="284" loading="lazy" alt="Call chain span details: active tab (Inputs), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-panes/head/trace-span-tab-active-light.png" target="_blank"><img src="chat-panes/head/trace-span-tab-active-light.png" width="284" loading="lazy" alt="Call chain span details: active tab (Inputs), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="chat-panes/base/trace-span-tab-active-dark.png" target="_blank"><img src="chat-panes/base/trace-span-tab-active-dark.png" width="284" loading="lazy" alt="Call chain span details: active tab (Inputs), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-panes/head/trace-span-tab-active-dark.png" target="_blank"><img src="chat-panes/head/trace-span-tab-active-dark.png" width="284" loading="lazy" alt="Call chain span details: active tab (Inputs), dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="chat-panes--trace-span-tab-inactive">
+  <h3><a href="#chat-panes--trace-span-tab-inactive">Call chain span details: inactive tab (Outputs)</a></h3>
+  
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="chat-panes/base/trace-span-tab-inactive-light.png" target="_blank"><img src="chat-panes/base/trace-span-tab-inactive-light.png" width="284" loading="lazy" alt="Call chain span details: inactive tab (Outputs), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-panes/head/trace-span-tab-inactive-light.png" target="_blank"><img src="chat-panes/head/trace-span-tab-inactive-light.png" width="284" loading="lazy" alt="Call chain span details: inactive tab (Outputs), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="chat-panes/base/trace-span-tab-inactive-dark.png" target="_blank"><img src="chat-panes/base/trace-span-tab-inactive-dark.png" width="284" loading="lazy" alt="Call chain span details: inactive tab (Outputs), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="chat-panes/head/trace-span-tab-inactive-dark.png" target="_blank"><img src="chat-panes/head/trace-span-tab-inactive-dark.png" width="284" loading="lazy" alt="Call chain span details: inactive tab (Outputs), dark, head"></a></figure>
+  </div>
 </article></section>
 <section id="composer"><h2>Composer</h2><details class="notes"><summary>Capture notes</summary><h4>composer (lane b)</h4>
 <p>Stops (base and head, light and dark, 9 stops each = 18 shots per revision):</p>
@@ -1927,6 +1999,18 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <div class="mode mode-dark"><div class="mode-label">dark</div>
     <figure><figcaption>base </figcaption><a href="composer/base/customize-switch-dark.png" target="_blank"><img src="composer/base/customize-switch-dark.png" width="256" loading="lazy" alt="Customize toolbar popover: row switch, dark, base"></a></figure>
     <figure><figcaption>head </figcaption><a href="composer/head/customize-switch-dark.png" target="_blank"><img src="composer/head/customize-switch-dark.png" width="256" loading="lazy" alt="Customize toolbar popover: row switch, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="composer--token-remove-button">
+  <h3><a href="#composer--token-remove-button">Composer: inline skill token, remove button (keyboard focus inside the editor)</a></h3>
+  <p class="note">Head: --input-ring is set only on the focused text field, so this button inside the editor keeps the blue ring instead of inheriting the theme color</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="composer/base/token-remove-button-light.png" target="_blank"><img src="composer/base/token-remove-button-light.png" width="779" loading="lazy" alt="Composer: inline skill token, remove button (keyboard focus inside the editor), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="composer/head/token-remove-button-light.png" target="_blank"><img src="composer/head/token-remove-button-light.png" width="779" loading="lazy" alt="Composer: inline skill token, remove button (keyboard focus inside the editor), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="composer/base/token-remove-button-dark.png" target="_blank"><img src="composer/base/token-remove-button-dark.png" width="779" loading="lazy" alt="Composer: inline skill token, remove button (keyboard focus inside the editor), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="composer/head/token-remove-button-dark.png" target="_blank"><img src="composer/head/token-remove-button-dark.png" width="779" loading="lazy" alt="Composer: inline skill token, remove button (keyboard focus inside the editor), dark, head"></a></figure>
   </div>
 </article></section>
 <section id="composer-pickers"><h2>Quick panel, model selector, and pickers</h2><details class="notes"><summary>Capture notes</summary><h4>composer-pickers (lane b)</h4>
@@ -2716,7 +2800,39 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <ul>
 <li>RecallHistoryList and RecallResultCard (history items, chunk copy button, delete): need a completed recall search; no embedding model is configured so no results or history exist.</li>
 <li>KnowledgeItemRow chunk-level controls, other source tabs (file, folder, URL): not reachable or not changed distinctly.</li>
-</ul></details><article class="stop" id="knowledge--item-row-activatable">
+</ul></details><article class="stop" id="knowledge--dialog-url-field">
+  <h3><a href="#knowledge--dialog-url-field">Add Data Source dialog: URL field (empty)</a></h3>
+  <p class="note">Head: the scroller around the field gains -mx-[3px]/px-[3px] so the side halo is not clipped.</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-light.png" target="_blank"><img src="knowledge/base/dialog-url-field-light.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-light.png" target="_blank"><img src="knowledge/head/dialog-url-field-light.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-dark.png" target="_blank"><img src="knowledge/base/dialog-url-field-dark.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-dark.png" target="_blank"><img src="knowledge/head/dialog-url-field-dark.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), dark, head"></a></figure>
+  </div>
+<div class="mode mode-forced"><div class="mode-label">forced colors</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-forced.png" target="_blank"><img src="knowledge/base/dialog-url-field-forced.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), forced, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-forced.png" target="_blank"><img src="knowledge/head/dialog-url-field-forced.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field (empty), forced, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="knowledge--dialog-url-field-invalid">
+  <h3><a href="#knowledge--dialog-url-field-invalid">Add Data Source dialog: URL field with an invalid line</a></h3>
+  
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-invalid-light.png" target="_blank"><img src="knowledge/base/dialog-url-field-invalid-light.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-invalid-light.png" target="_blank"><img src="knowledge/head/dialog-url-field-invalid-light.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-invalid-dark.png" target="_blank"><img src="knowledge/base/dialog-url-field-invalid-dark.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-invalid-dark.png" target="_blank"><img src="knowledge/head/dialog-url-field-invalid-dark.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, dark, head"></a></figure>
+  </div>
+<div class="mode mode-forced"><div class="mode-label">forced colors</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/dialog-url-field-invalid-forced.png" target="_blank"><img src="knowledge/base/dialog-url-field-invalid-forced.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, forced, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/dialog-url-field-invalid-forced.png" target="_blank"><img src="knowledge/head/dialog-url-field-invalid-forced.png" width="592" loading="lazy" alt="Add Data Source dialog: URL field with an invalid line, forced, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="knowledge--item-row-activatable">
   <h3><a href="#knowledge--item-row-activatable">Data source row (Gallery note one), keyboard-activatable</a></h3>
   <p class="note">Base: focus-visible:bg-muted plus outline-none; head: bg-muted plus default halo (row sits inside the list clip)</p>
   <div class="mode mode-light"><div class="mode-label">light</div>
@@ -2882,6 +2998,18 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <div class="mode mode-dark"><div class="mode-label">dark</div>
     <figure><figcaption>base </figcaption><a href="knowledge/base/recall-close-dark.png" target="_blank"><img src="knowledge/base/recall-close-dark.png" width="61" loading="lazy" alt="Recall Test: close button, dark, base"></a></figure>
     <figure><figcaption>head </figcaption><a href="knowledge/head/recall-close-dark.png" target="_blank"><img src="knowledge/head/recall-close-dark.png" width="61" loading="lazy" alt="Recall Test: close button, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="knowledge--note-codeblock-language">
+  <h3><a href="#knowledge--note-codeblock-language">New note editor: code block language picker (keyboard focus inside the editor)</a></h3>
+  <p class="note">Head: --input-ring is set only on the focused text field, so this picker inside the editor keeps the blue ring instead of inheriting the theme color</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/note-codeblock-language-light.png" target="_blank"><img src="knowledge/base/note-codeblock-language-light.png" width="435" loading="lazy" alt="New note editor: code block language picker (keyboard focus inside the editor), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/note-codeblock-language-light.png" target="_blank"><img src="knowledge/head/note-codeblock-language-light.png" width="435" loading="lazy" alt="New note editor: code block language picker (keyboard focus inside the editor), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="knowledge/base/note-codeblock-language-dark.png" target="_blank"><img src="knowledge/base/note-codeblock-language-dark.png" width="435" loading="lazy" alt="New note editor: code block language picker (keyboard focus inside the editor), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="knowledge/head/note-codeblock-language-dark.png" target="_blank"><img src="knowledge/head/note-codeblock-language-dark.png" width="435" loading="lazy" alt="New note editor: code block language picker (keyboard focus inside the editor), dark, head"></a></figure>
   </div>
 </article></section>
 <section id="translate"><h2>Translate</h2><details class="notes"><summary>Capture notes</summary><h4>translate</h4>
