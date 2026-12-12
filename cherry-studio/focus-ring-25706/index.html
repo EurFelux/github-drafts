@@ -48,15 +48,16 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <body>
 <header>
   <h1>PR #25706 keyboard focus: base vs head</h1>
-  <p>Head: <code>99127f71aa</code>, rebased onto main <code>3669f2913d</code>. Recaptured on both: the groups Checkable controls, Composer, Menus and popups, and Translate (light and dark), plus the new stops for controls inside an editor and the call chain span tabs, with base main <code>3669f2913d</code>. The other stops keep their earlier captures, with base main <code>d0cf5ca5ca</code>: the three API gateway accordion stops, the URL field in the knowledge add-source dialog, and the code viewer fold buttons at <code>9e8e8a474b</code>; the other text-field stops and the rest of that dialog at <code>885633049a</code>; the rest at <code>d502d66858</code>, including all forced-colors shots. The commits since then touch only the recaptured stops; the rebases changed nothing else in focus styling. 278 stops.</p>
-  <p>Text fields (text inputs, textareas, and editors) match <code>:focus-visible</code> on a click too, so on head they show focus in <code>--input-ring</code>, derived from the user's theme color; keyboard-only focus keeps the blue <code>--ring</code>. Both revisions use the profile's theme color <code>#ba4b61</code>. On base, <code>--ring</code> is the fixed brand green at 40%, not the theme color, so base fields drawn with <code>border-ring</code> show light green and those drawn with <code>border-primary</code> show <code>#ba4b61</code>.</p>
+  <p>Base: main <code>d0cf5ca5ca</code> (the PR's merge base). Head: <code>d502d66858</code>. 289 stops.</p>
+  <p>The first group, captured after main was merged into the PR, compares main <code>05b87c1fc9</code> with head <code>ae7fd5e31a</code>.</p>
   <p>Electron dev build on macOS, UI language English (the profile follows the system language), viewport 1280×800 CSS px at devicePixelRatio 2, same seeded profile on both revisions.</p>
   <p>Focus is given as keyboard focus (<code>focus({ focusVisible: true })</code>, or real Tab and arrow keys where noted). Dark shots are shown on #181818 because the macOS window is translucent. Forced colors: the app relaunched with Chromium's <code>--force-high-contrast</code>, which applies a real forced-colors palette, and the capture sets the CDP media emulation to <code>forced-colors: active</code> (Playwright otherwise emulates <code>none</code> when it attaches, which switches the palette off). Forced-colors shots are taken in the light theme.</p>
   <p>Some stops use conversations that already existed in the development profile (technical questions about keyboard input); the rest use seeded test data. Stops that could not be reached are listed in each group's capture notes.</p>
   <p>Flags come from a probe of the focused element. On head, <em>no outline</em> means the focused element itself draws no outline: focus shows another way, such as a highlight, an underline, or a halo on a wrapper or child. <em>clipped</em> names the sides an ancestor cuts off. Base often draws focus with box-shadow rings, which the probe does not read, so base gets no outline flag.</p>
 </header>
 <div class="layout">
-<nav aria-label="Groups"><ul><li><a href="#review">Scenarios the review asked for</a></li><li><a href="#head-flags">Head shots with a flag</a> <span class="count">5</span></li></ul><hr><ul><li><a href="#main-new-controls">Controls main added since the last rebase</a> <span class="count">16</span></li>
+<nav aria-label="Groups"><ul><li><a href="#review">Scenarios the review asked for</a></li><li><a href="#head-flags">Head shots with a flag</a> <span class="count">5</span></li></ul><hr><ul><li><a href="#merge-main">Surfaces main changed since the gallery was captured</a> <span class="count">11</span></li>
+<li><a href="#main-new-controls">Controls main added since the last rebase</a> <span class="count">16</span></li>
 <li><a href="#ui-buttons-badges">Buttons, badges, and the ring color</a> <span class="count">9</span></li>
 <li><a href="#ui-checkable">Checkable controls</a> <span class="count">12</span></li>
 <li><a href="#ui-text-fields">Text fields and selects</a> <span class="count">11</span></li>
@@ -81,8 +82,156 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f
 <li><a href="#global-search-history">Global search, history, and diagnostics</a> <span class="count">12</span></li>
 <li><a href="#windows">Other windows</a> <span class="count">4</span></li></ul></nav>
 <main>
-<section id="review"><h2>Scenarios the review asked for</h2><ul class="review"><li><strong>A Topics row at the scroll edge</strong>: <a href="#resource-lists--topics-scroll-top-edge">Topic list scrolled: active row at the top edge (arrow keys)</a>; <a href="#resource-lists--topics-scroll-bottom-edge">Topic list scrolled: active row at the bottom edge (arrow keys)</a></li><li><strong>The listbox after its group is collapsed</strong>: <a href="#resource-lists--topics-listbox-collapsed">Topic list: listbox after collapsing the group of the selected topic (Tab)</a></li><li><strong>A plain Markdown link beside a linked citation badge</strong>: <a href="#chat-markdown-citations--md-link">Markdown text link, beside citation badges (temp topic: Cherry Studio)</a>; <a href="#chat-markdown-citations--citation-badge-linked">Linked web citation badge (temp topic, badge 1)</a>; <a href="#chat-markdown-citations--citation-badge-neighbor">Linked web citation badge with an adjacent badge (temp topic, badge 2)</a></li><li><strong>Halo room in Add Data Source: source tab and URL field</strong>: <a href="#knowledge--dialog-source-tab-import">Add Data Source dialog: &quot;Import notes&quot; source tab</a>; <a href="#knowledge--dialog-url-field">Add Data Source dialog: URL field (empty)</a>; <a href="#knowledge--dialog-url-field-invalid">Add Data Source dialog: URL field with an invalid line</a></li><li><strong>Checked or invalid controls</strong>: <a href="#ui-checkable--checkbox-checked">Checkbox, checked (Data settings: Clear cache dialog)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a>; <a href="#ui-checkable--segmented-selected">Segmented control, selected segment (Appearance: Conversation list position, Left)</a>; <a href="#ui-checkable--toggle-group-on">Toggle group, pressed item (Archive: Filter by type, All)</a>; <a href="#ui-text-fields--input-invalid">Input, invalid (New scheduled task: empty Name after Save)</a></li><li><strong>API gateway Advanced Settings trigger at the bottom of the settings page</strong>: <a href="#ui-layout--accordion-trigger-closed">Accordion trigger, closed (API gateway &quot;Advanced settings&quot;)</a></li><li><strong>Controls inside an editor keep the blue ring</strong>: <a href="#composer--token-remove-button">Composer: inline skill token, remove button (keyboard focus inside the editor)</a>; <a href="#knowledge--note-codeblock-language">New note editor: code block language picker (keyboard focus inside the editor)</a></li><li><strong>Switch off and on: the 1px ring-colored edge with the halo</strong>: <a href="#ui-checkable--switch-off">Switch, off (Appearance: Wide layout mode)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a></li><li><strong>Call chain span detail tabs: halo room in the tab row</strong>: <a href="#chat-panes--trace-span-tab-active">Call chain span details: active tab (Inputs)</a>; <a href="#chat-panes--trace-span-tab-inactive">Call chain span details: inactive tab (Outputs)</a></li></ul></section>
-<section id="head-flags"><h2>Head shots with a flag</h2><ul class="review"><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (forced) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (light) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (dark) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span><br><span class="verdict">Not clipped. The probe applies overflow-clip-margin only to overflow: clip, but this row clips through paint containment, where the 3px margin applies too; the shot shows the halo whole on all four sides.</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (light) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (dark) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">The flag is on the list container, not the row. In this scripted state the container holds focus and the popover hides its halo on all four sides, so no halo shows; the highlighted row marks the active option. Keyboard users never reach this state: opening the picker leaves focus on the popover, and Tab and the arrow keys do not reach the list (also on main; listed in issue #26145).</span></li></ul></section>
+<section id="review"><h2>Scenarios the review asked for</h2><ul class="review"><li><strong>A Topics row at the scroll edge</strong>: <a href="#resource-lists--topics-scroll-top-edge">Topic list scrolled: active row at the top edge (arrow keys)</a>; <a href="#resource-lists--topics-scroll-bottom-edge">Topic list scrolled: active row at the bottom edge (arrow keys)</a></li><li><strong>The listbox after its group is collapsed</strong>: <a href="#resource-lists--topics-listbox-collapsed">Topic list: listbox after collapsing the group of the selected topic (Tab)</a></li><li><strong>A plain Markdown link beside a linked citation badge</strong>: <a href="#chat-markdown-citations--md-link">Markdown text link, beside citation badges (temp topic: Cherry Studio)</a>; <a href="#chat-markdown-citations--citation-badge-linked">Linked web citation badge (temp topic, badge 1)</a>; <a href="#chat-markdown-citations--citation-badge-neighbor">Linked web citation badge with an adjacent badge (temp topic, badge 2)</a></li><li><strong>Checked or invalid controls</strong>: <a href="#ui-checkable--checkbox-checked">Checkbox, checked (Data settings: Clear cache dialog)</a>; <a href="#ui-checkable--switch-on">Switch, on (Appearance: Show estimated tokens)</a>; <a href="#ui-checkable--segmented-selected">Segmented control, selected segment (Appearance: Conversation list position, Left)</a>; <a href="#ui-checkable--toggle-group-on">Toggle group, pressed item (Archive: Filter by type, All)</a>; <a href="#ui-text-fields--input-invalid">Input, invalid (New scheduled task: empty Name after Save)</a></li></ul></section>
+<section id="head-flags"><h2>Head shots with a flag</h2><ul class="review"><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (forced) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (light) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></li><li><a href="#chat-markdown-citations--code-fold-button-wrapped">Code viewer fold button with Wrap code on (rows use paint containment)</a> (dark) <span class="flag bad" title="div &quot;{&quot;">clipped l3 t3 b3</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (light) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">By design. Focus stays in the picker; the active option shows a highlight, and its inner halo is not the indicator.</span></li><li><a href="#translate--language-picker-active-third">Target language list: active row after two ArrowDown presses</a> (dark) <span class="flag bad" title="div &quot;🇺🇸English🇨🇳Chinese🇭🇰Traditional Ch&quot;">clipped l3 r3 t3 b3</span><br><span class="verdict">By design. Focus stays in the picker; the active option shows a highlight, and its inner halo is not the indicator.</span></li></ul></section>
+<section id="merge-main"><h2>Surfaces main changed since the gallery was captured</h2><details class="notes"><summary>Capture notes</summary><h4>Revisions</h4>
+<p>This group was captured after merging main into the PR, so it uses newer revisions than the rest of the gallery.</p>
+<ul>
+<li><strong>base</strong>: main at <code>05b87c1fc9</code>.</li>
+<li><strong>head</strong>: the PR after the merge, at <code>ae7fd5e31a</code>.</li>
+</ul>
+<h4>What changed on main</h4>
+<ul>
+<li>Main moved the tool and thinking disclosure triggers into a shared <code>MessageDisclosure</code>. Its trigger set <code>focus-visible:outline-none</code> again, so keyboard focus showed only a faint fill.</li>
+<li><code>SelectDropdown</code> options gained listbox keyboard navigation. Their focus is a brand-colored inset ring; head uses the accent highlight that popup list items share.</li>
+<li>The unified settings layout gave whole-row controls an inset outline on keyboard focus. Head shows the shared halo instead. The skill, prompt, MCP server, and plugin lists leave 3px above the first row so the scroll clip keeps the halo's top edge.</li>
+</ul>
+<h4>Not captured</h4>
+<ul>
+<li>Plugin rows, channel rows, and archive rows: the test profile has no plugins, channels, or archived items.</li>
+<li>Resource download links in tool results: no conversation in the profile produces one.</li>
+</ul></details><article class="stop" id="merge-main--tool-disclosure-trigger">
+  <h3><a href="#merge-main--tool-disclosure-trigger">Chat: tool call disclosure trigger inside a tool group</a></h3>
+  <p class="note">Main moved this trigger into the shared MessageDisclosure, which brought back focus-visible:outline-none; head keeps the fill and restores the halo</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/tool-disclosure-trigger-light.png" target="_blank"><img src="merge-main/base/tool-disclosure-trigger-light.png" width="283" loading="lazy" alt="Chat: tool call disclosure trigger inside a tool group, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/tool-disclosure-trigger-light.png" target="_blank"><img src="merge-main/head/tool-disclosure-trigger-light.png" width="283" loading="lazy" alt="Chat: tool call disclosure trigger inside a tool group, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/tool-disclosure-trigger-dark.png" target="_blank"><img src="merge-main/base/tool-disclosure-trigger-dark.png" width="283" loading="lazy" alt="Chat: tool call disclosure trigger inside a tool group, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/tool-disclosure-trigger-dark.png" target="_blank"><img src="merge-main/head/tool-disclosure-trigger-dark.png" width="283" loading="lazy" alt="Chat: tool call disclosure trigger inside a tool group, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--select-dropdown-option">
+  <h3><a href="#merge-main--select-dropdown-option">History batch move: SelectDropdown option with keyboard focus (second row; first row is selected)</a></h3>
+  <p class="note">Main draws a brand-colored inset ring on the focused option; head uses the accent highlight that popup list items share</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/select-dropdown-option-light.png" target="_blank"><img src="merge-main/base/select-dropdown-option-light.png" width="480" loading="lazy" alt="History batch move: SelectDropdown option with keyboard focus (second row; first row is selected), light, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/select-dropdown-option-light.png" target="_blank"><img src="merge-main/head/select-dropdown-option-light.png" width="480" loading="lazy" alt="History batch move: SelectDropdown option with keyboard focus (second row; first row is selected), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/select-dropdown-option-dark.png" target="_blank"><img src="merge-main/base/select-dropdown-option-dark.png" width="480" loading="lazy" alt="History batch move: SelectDropdown option with keyboard focus (second row; first row is selected), dark, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/select-dropdown-option-dark.png" target="_blank"><img src="merge-main/head/select-dropdown-option-dark.png" width="480" loading="lazy" alt="History batch move: SelectDropdown option with keyboard focus (second row; first row is selected), dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--about-link-row">
+  <h3><a href="#merge-main--about-link-row">About: Release Notes row</a></h3>
+  <p class="note">Main: 1px ring/50 inset outline only; head: the halo, with the inset outline removed</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/about-link-row-light.png" target="_blank"><img src="merge-main/base/about-link-row-light.png" width="764" loading="lazy" alt="About: Release Notes row, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/about-link-row-light.png" target="_blank"><img src="merge-main/head/about-link-row-light.png" width="764" loading="lazy" alt="About: Release Notes row, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/about-link-row-dark.png" target="_blank"><img src="merge-main/base/about-link-row-dark.png" width="764" loading="lazy" alt="About: Release Notes row, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/about-link-row-dark.png" target="_blank"><img src="merge-main/head/about-link-row-dark.png" width="764" loading="lazy" alt="About: Release Notes row, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--prompt-row">
+  <h3><a href="#merge-main--prompt-row">Prompts: first prompt row</a></h3>
+  <p class="note">Head: the halo instead of the inset outline, and the list leaves 3px above the first row so the scroll clip keeps its top edge</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/prompt-row-light.png" target="_blank"><img src="merge-main/base/prompt-row-light.png" width="732" loading="lazy" alt="Prompts: first prompt row, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/prompt-row-light.png" target="_blank"><img src="merge-main/head/prompt-row-light.png" width="732" loading="lazy" alt="Prompts: first prompt row, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/prompt-row-dark.png" target="_blank"><img src="merge-main/base/prompt-row-dark.png" width="732" loading="lazy" alt="Prompts: first prompt row, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/prompt-row-dark.png" target="_blank"><img src="merge-main/head/prompt-row-dark.png" width="732" loading="lazy" alt="Prompts: first prompt row, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--websearch-result-settings">
+  <h3><a href="#merge-main--websearch-result-settings">Web search: Search result settings accordion trigger</a></h3>
+  <p class="note">Main: 1px ring/50 inset outline only; head: the halo</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/websearch-result-settings-light.png" target="_blank"><img src="merge-main/base/websearch-result-settings-light.png" width="700" loading="lazy" alt="Web search: Search result settings accordion trigger, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/websearch-result-settings-light.png" target="_blank"><img src="merge-main/head/websearch-result-settings-light.png" width="700" loading="lazy" alt="Web search: Search result settings accordion trigger, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/websearch-result-settings-dark.png" target="_blank"><img src="merge-main/base/websearch-result-settings-dark.png" width="700" loading="lazy" alt="Web search: Search result settings accordion trigger, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/websearch-result-settings-dark.png" target="_blank"><img src="merge-main/head/websearch-result-settings-dark.png" width="700" loading="lazy" alt="Web search: Search result settings accordion trigger, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--skill-row-first">
+  <h3><a href="#merge-main--skill-row-first">Skills: first skill row</a></h3>
+  <p class="note">Main: 1px inset --ring outline; head: the halo, with 3px above the first row so the scroll clip keeps its top edge</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/skill-row-first-light.png" target="_blank"><img src="merge-main/base/skill-row-first-light.png" width="982" loading="lazy" alt="Skills: first skill row, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/skill-row-first-light.png" target="_blank"><img src="merge-main/head/skill-row-first-light.png" width="982" loading="lazy" alt="Skills: first skill row, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/skill-row-first-dark.png" target="_blank"><img src="merge-main/base/skill-row-first-dark.png" width="982" loading="lazy" alt="Skills: first skill row, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/skill-row-first-dark.png" target="_blank"><img src="merge-main/head/skill-row-first-dark.png" width="982" loading="lazy" alt="Skills: first skill row, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--mcp-server-row-first">
+  <h3><a href="#merge-main--mcp-server-row-first">MCP servers: first server row (drag stop)</a></h3>
+  <p class="note">Head: 3px above the first row so the scroll clip keeps the halo's top edge</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/mcp-server-row-first-light.png" target="_blank"><img src="merge-main/base/mcp-server-row-first-light.png" width="982" loading="lazy" alt="MCP servers: first server row (drag stop), light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/mcp-server-row-first-light.png" target="_blank"><img src="merge-main/head/mcp-server-row-first-light.png" width="982" loading="lazy" alt="MCP servers: first server row (drag stop), light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/mcp-server-row-first-dark.png" target="_blank"><img src="merge-main/base/mcp-server-row-first-dark.png" width="982" loading="lazy" alt="MCP servers: first server row (drag stop), dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/mcp-server-row-first-dark.png" target="_blank"><img src="merge-main/head/mcp-server-row-first-dark.png" width="982" loading="lazy" alt="MCP servers: first server row (drag stop), dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--data-directory-button">
+  <h3><a href="#merge-main--data-directory-button">Data: app data directory button</a></h3>
+  <p class="note">Main shows no focus here: the button sets only an outline color, so nothing is drawn. Head shows the standard halo with rounded corners; without the fix, the merged color would have made it an opaque 3px frame</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/data-directory-button-light.png" target="_blank"><img src="merge-main/base/data-directory-button-light.png" width="355" loading="lazy" alt="Data: app data directory button, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/data-directory-button-light.png" target="_blank"><img src="merge-main/head/data-directory-button-light.png" width="348" loading="lazy" alt="Data: app data directory button, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/data-directory-button-dark.png" target="_blank"><img src="merge-main/base/data-directory-button-dark.png" width="355" loading="lazy" alt="Data: app data directory button, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/data-directory-button-dark.png" target="_blank"><img src="merge-main/head/data-directory-button-dark.png" width="348" loading="lazy" alt="Data: app data directory button, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--local-models-source-link">
+  <h3><a href="#merge-main--local-models-source-link">Local models: Hugging Face source link</a></h3>
+  <p class="note">Main: 1px inset ring on a text link; head: underline and link color, like its hover</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/local-models-source-link-light.png" target="_blank"><img src="merge-main/base/local-models-source-link-light.png" width="217" loading="lazy" alt="Local models: Hugging Face source link, light, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/local-models-source-link-light.png" target="_blank"><img src="merge-main/head/local-models-source-link-light.png" width="217" loading="lazy" alt="Local models: Hugging Face source link, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/local-models-source-link-dark.png" target="_blank"><img src="merge-main/base/local-models-source-link-dark.png" width="217" loading="lazy" alt="Local models: Hugging Face source link, dark, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/local-models-source-link-dark.png" target="_blank"><img src="merge-main/head/local-models-source-link-dark.png" width="217" loading="lazy" alt="Local models: Hugging Face source link, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--api-gateway-advanced-trigger">
+  <h3><a href="#merge-main--api-gateway-advanced-trigger">API gateway (settings layout): Advanced Settings trigger</a></h3>
+  <p class="note">Head keeps the page fitted to its container, so the trigger's halo keeps its bottom edge in the new flat layout</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/api-gateway-advanced-trigger-light.png" target="_blank"><img src="merge-main/base/api-gateway-advanced-trigger-light.png" width="764" loading="lazy" alt="API gateway (settings layout): Advanced Settings trigger, light, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/api-gateway-advanced-trigger-light.png" target="_blank"><img src="merge-main/head/api-gateway-advanced-trigger-light.png" width="764" loading="lazy" alt="API gateway (settings layout): Advanced Settings trigger, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/api-gateway-advanced-trigger-dark.png" target="_blank"><img src="merge-main/base/api-gateway-advanced-trigger-dark.png" width="764" loading="lazy" alt="API gateway (settings layout): Advanced Settings trigger, dark, base"></a></figure>
+    <figure><figcaption>head </figcaption><a href="merge-main/head/api-gateway-advanced-trigger-dark.png" target="_blank"><img src="merge-main/head/api-gateway-advanced-trigger-dark.png" width="764" loading="lazy" alt="API gateway (settings layout): Advanced Settings trigger, dark, head"></a></figure>
+  </div>
+</article>
+<article class="stop" id="merge-main--subscription-faq-link">
+  <h3><a href="#merge-main--subscription-faq-link">Subscription: FAQ &amp; help link button</a></h3>
+  <p class="note">Same on both: the link variant underlines on focus. Head's link variant also opts out of the halo, so the underline is the only indicator</p>
+  <div class="mode mode-light"><div class="mode-label">light</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/subscription-faq-link-light.png" target="_blank"><img src="merge-main/base/subscription-faq-link-light.png" width="89" loading="lazy" alt="Subscription: FAQ &amp; help link button, light, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/subscription-faq-link-light.png" target="_blank"><img src="merge-main/head/subscription-faq-link-light.png" width="89" loading="lazy" alt="Subscription: FAQ &amp; help link button, light, head"></a></figure>
+  </div>
+<div class="mode mode-dark"><div class="mode-label">dark</div>
+    <figure><figcaption>base </figcaption><a href="merge-main/base/subscription-faq-link-dark.png" target="_blank"><img src="merge-main/base/subscription-faq-link-dark.png" width="89" loading="lazy" alt="Subscription: FAQ &amp; help link button, dark, base"></a></figure>
+    <figure><figcaption>head <span class="flag info">no outline</span></figcaption><a href="merge-main/head/subscription-faq-link-dark.png" target="_blank"><img src="merge-main/head/subscription-faq-link-dark.png" width="89" loading="lazy" alt="Subscription: FAQ &amp; help link button, dark, head"></a></figure>
+  </div>
+</article></section>
 <section id="main-new-controls"><h2>Controls main added since the last rebase</h2><details class="notes"><summary>Capture notes</summary><h4>main-new-controls (lane b; base d0cf5ca5ca, head d502d66858)</h4>
 <p>17 stops x light/dark = 34 shots per revision, all focused=true. Group files are unchanged by the PR; this reads main's own change.</p>
 <ul>
