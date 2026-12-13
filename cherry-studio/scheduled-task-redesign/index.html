@@ -157,6 +157,10 @@ input, select, textarea { font: inherit; color: inherit; }
 .tcard .lr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
 .tcard .lr.bad { color: var(--error); }
 .tcard .vw { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--muted-foreground); }
+/* The report is written for the Agent; the conversation shows only where the next reply came from. */
+.rpt { display: flex; align-items: center; gap: 6px; height: 24px; margin: 18px 0 2px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; width: fit-content; padding-right: 2px; }
+.rpt .lnk { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 6px; border-radius: 6px; color: var(--muted-foreground); }
+.rpt .lnk:hover { background: var(--accent); color: var(--foreground); }
 .card { border: 1px solid var(--border); border-radius: 12px; background: var(--background-subtle); margin: 18px 0 12px; overflow: hidden; }
 .card-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
 .card-h .sp { flex: 1; }
@@ -370,7 +374,7 @@ const CARD = (runId) => ({ type: 'card', runId })
 
 function report(taskId, t, text, relay, extra = {}) {
   const task = taskById(taskId)
-  const run = addRun(taskId, t, 'completed', { report: text, durationSec: extra.durationSec ?? 30 + (runSeq % 7) * 4, unread: !!extra.unread })
+  const run = addRun(taskId, t, 'completed', { report: text, relay, durationSec: extra.durationSec ?? 30 + (runSeq % 7) * 4, unread: !!extra.unread })
   if (task.mode === 'existing') {
     const c = convs[task.conv]
     c.messages.push(CARD(run.id), A(relay))
@@ -535,11 +539,8 @@ function renderMessage(m, c) {
   }
   const run = runs.find((r) => r.id === m.runId)
   const task = taskById(run.taskId)
-  return `<div class="card draft" id="card-${run.id}">
-    <div class="card-h">${icon('alarm-clock', 's14')}<span>定时任务 · ${esc(task.name)}</span><span class="tert tnum">${when(run.at)}</span><span class="sp"></span>
-      <button class="lnk" data-action="goto-run" data-id="${run.id}">运行记录${icon('arrow-up-right', 's12')}</button></div>
-    <div class="card-b">${esc(run.report)}</div>
-  </div>`
+  return `<div class="rpt draft" id="card-${run.id}">${icon('alarm-clock', 's14')}<span>定时任务 · ${esc(task.name)}</span><span class="tert tnum">${when(run.at)}</span>
+    <button class="lnk" data-action="goto-run" data-id="${run.id}">运行记录${icon('arrow-up-right', 's12')}</button></div>`
 }
 
 function renderChat() {
@@ -615,7 +616,7 @@ function runRow(run, showTask) {
   const task = taskById(run.taskId)
   const s = STATUS[run.status]
   const label = run.status === 'running' ? `运行中 · 已 ${Math.max(1, Math.round((now - run.at) / MIN))} 分钟` : s.label
-  const detail = run.report || run.reason || ''
+  const detail = run.relay || run.reason || ''
   let go = ''
   if (run.conv || run.status === 'approval' || (run.status === 'running' && task.mode === 'existing'))
     go = `<button class="go" data-action="goto-conv" data-id="${run.id}">在会话中查看${icon('arrow-up-right', 's12')}</button>`
@@ -694,7 +695,7 @@ function renderDialog() {
   if (!d) return ''
   if (d.type === 'guide') {
     const items = [
-      ['digest', '使用已有会话：结果卡片和主智能体的转述', '每次运行带着会话上下文在后台进行，会话里只出现结果卡片和一轮转述。'],
+      ['digest', '使用已有会话：报告标记和主智能体的汇报', '每次运行带着会话上下文在后台进行。报告只写给智能体看，会话里只留一行来源标记，接着是主智能体面向你的汇报。'],
       ['sync', '后台运行中', '运行不占用会话，你可以继续聊天；侧边栏和会话底部显示运行状态。'],
       ['weekly', '后台运行需要确认', '需要审批的操作在会话里确认，侧边栏行显示「待确认」。'],
       ['audit', '新建会话：有报告才新建会话', '没有值得报告的内容时不产生会话，只留运行记录。'],
