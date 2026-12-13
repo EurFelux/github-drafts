@@ -374,7 +374,7 @@ const CARD = (runId) => ({ type: 'card', runId })
 
 function report(taskId, t, text, relay, extra = {}) {
   const task = taskById(taskId)
-  const run = addRun(taskId, t, 'completed', { report: text, relay, durationSec: extra.durationSec ?? 30 + (runSeq % 7) * 4, unread: !!extra.unread })
+  const run = addRun(taskId, t, 'completed', { report: true, summary: text, relay, durationSec: extra.durationSec ?? 30 + (runSeq % 7) * 4, unread: !!extra.unread })
   if (task.mode === 'existing') {
     const c = convs[task.conv]
     c.messages.push(CARD(run.id), A(relay))
@@ -419,20 +419,20 @@ conv('c-crawler', 'claw', '写一个抓取 arXiv 的脚本', 'ordinary', [
 ], { last: at(-2, 15, 30) })
 
 // digest: existing session
-report('digest', at(-3, 9), '今日要点：1. 一款本地模型推理框架发布 2.0；2. 两篇 Agent 安全研究。共 5 条。',
+report('digest', at(-3, 9), '5 条新动态，重点是本地推理框架 2.0。',
   '今天有 5 条新动态，最值得看的是本地推理框架 2.0：它把长上下文的显存占用降了一半左右。两篇 Agent 安全研究都在讨论工具调用的提示注入，我列了要点在下面，需要的话可以展开讲。')
 addRun('digest', at(-2, 9), 'missed', { reason: '应用未运行' })
-report('digest', at(-1, 9), '今日要点：1. 多模态模型价格下调；2. 新的 MCP 规范草案公开征求意见。共 4 条。',
+report('digest', at(-1, 9), '4 条新动态：多模态模型降价，MCP 规范草案征求意见。',
   '昨天之后新出现的有 4 条。和前天比，主要变化是两家厂商同时下调了多模态模型价格；MCP 规范草案开始公开征求意见，截止到下周三。')
 convs['c-digest'].messages.push(U('MCP 那个草案具体改了什么？'), A('主要有三点：工具描述支持结构化的输入输出示例；新增会话级的权限声明；废弃了旧的 SSE 传输。第二点和我们的审批卡片关系最大。'))
-report('digest', at(0, 9), '今日要点：1. 两家实验室发布新的开源推理模型；2. 一篇关于长上下文评测的论文引起讨论；3. 某编辑器上线 Agent 模式。共 6 条。',
+report('digest', at(0, 9), '6 条新动态，重点是两家实验室发布开源推理模型。',
   '今天有 6 条新动态。和昨天相比，最大的新闻是两家实验室同时发布了开源推理模型，参数规模都在 30B 左右。你昨天问的 MCP 草案今天没有新进展。')
 addRun('digest', at(-4, 9), 'failed', { reason: '模型请求超时（120 秒）', log: ['读取会话上下文（fork 自主会话）', '调用 web_search：AI news last 24h', '调用模型生成摘要…', '错误：模型请求超时（120 秒）'] })
 
 // sync: existing session, one run in progress
-addRun('sync', now - 6 * HOUR - 4 * MIN, 'silent', { durationSec: 21, reason: '这两小时没有新的进展，智能体判断无需报告' })
-report('sync', now - 4 * HOUR - 2 * MIN, '上午完成 2 项，新增 1 项阻塞：等待设计稿。', '上午完成了 2 项：接口文档补全、CI 缓存修复。新增 1 个阻塞：登录页改版在等设计稿，预计明天给到。')
-report('sync', now - 2 * HOUR - 2 * MIN, '下午完成 3 项：登录页改版合并、修复 2 个回归。剩余 4 项。', '下午进展不错：登录页改版已合并，上午那个设计稿的阻塞解除了；另外修复了 2 个回归。本周还剩 4 项。')
+addRun('sync', now - 6 * HOUR - 4 * MIN, 'silent', { durationSec: 21, summary: '这两小时没有新的进展。' })
+report('sync', now - 4 * HOUR - 2 * MIN, '完成 2 项，新增 1 个阻塞：等设计稿。', '上午完成了 2 项：接口文档补全、CI 缓存修复。新增 1 个阻塞：登录页改版在等设计稿，预计明天给到。')
+report('sync', now - 2 * HOUR - 2 * MIN, '完成 3 项，设计稿阻塞已解除，本周剩 4 项。', '下午进展不错：登录页改版已合并，上午那个设计稿的阻塞解除了；另外修复了 2 个回归。本周还剩 4 项。')
 addRun('sync', now - 2 * MIN, 'running')
 
 // weekly: existing session, current run awaiting approval
@@ -440,12 +440,12 @@ report('weekly', at(-7, 18), '第 49 周周报草稿已保存：完成 11 项，
 addRun('weekly', now - 6 * MIN, 'approval', { reason: '等待确认：写入文件 周报-第50周.md' })
 
 // reading: paused
-report('reading', at(-6, 7, 30), '今天的晨读：一段关于城市养蜂的短文，附 8 个生词。', '今天的晨读材料是一段关于城市养蜂的短文，大约 180 词，生词表附在后面。')
+report('reading', at(-6, 7, 30), '晨读：城市养蜂短文，附 8 个生词。', '今天的晨读材料是一段关于城市养蜂的短文，大约 180 词，生词表附在后面。')
 
 // audit: new session
-addRun('audit', now - 40 * MIN, 'silent', { durationSec: 74, reason: '没有新的漏洞，智能体判断无需报告' })
-addRun('audit', now - 6 * HOUR - 40 * MIN, 'silent', { durationSec: 69, reason: '没有新的漏洞，智能体判断无需报告' })
-report('audit', at(-1, 16, 33), '发现 1 个高危漏洞：lodash 4.17.20 存在原型污染（CVE-2026-1234），影响 2 个包。',
+addRun('audit', now - 40 * MIN, 'silent', { durationSec: 74, summary: '没有发现新的漏洞。' })
+addRun('audit', now - 6 * HOUR - 40 * MIN, 'silent', { durationSec: 69, summary: '没有发现新的漏洞。' })
+report('audit', at(-1, 16, 33), '发现 1 个高危漏洞：lodash 4.17.20 原型污染，影响 2 个包。',
   '依赖巡检发现 1 个高危漏洞：lodash 4.17.20 有原型污染问题，影响 web 和 server 两个包。升级到 4.17.22 就能修复，改动只涉及锁文件。要我现在升级吗？', { unread: true })
 const auditReportConv = runs.at(-1).conv
 addRun('audit', at(-2, 10, 33), 'failed', { reason: 'npm audit 超时', log: ['运行 npm audit --json', '等待 120 秒无输出', '错误：npm audit 超时'] })
@@ -453,7 +453,7 @@ addRun('audit', at(-2, 10, 33), 'failed', { reason: 'npm audit 超时', log: ['�
 // price: new session
 addRun('price', at(0, 12), 'failed', { reason: '网页抓取被拒绝（HTTP 403）', log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
 addRun('price', at(-1, 12), 'failed', { reason: '网页抓取被拒绝（HTTP 403）', log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
-report('price', at(-3, 12), '竞品 A 专业版从 ¥99 降到 ¥79；B、C 无变化。', '竞品 A 把专业版从每月 99 元降到了 79 元，团队版没变；B 和 C 的价格都没有变化。')
+report('price', at(-3, 12), '竞品 A 专业版降到 79 元，B、C 无变化。', '竞品 A 把专业版从每月 99 元降到了 79 元，团队版没变；B 和 C 的价格都没有变化。')
 
 // release: new session, one-off
 report('release', at(-4, 15), '发布清单还有 3 项未完成，已提醒负责人。', '发布清单里还有 3 项没完成：更新日志、Windows 签名、文档截图。我已经在群里提醒了对应的负责人。')
@@ -616,7 +616,7 @@ function runRow(run, showTask) {
   const task = taskById(run.taskId)
   const s = STATUS[run.status]
   const label = run.status === 'running' ? `运行中 · 已 ${Math.max(1, Math.round((now - run.at) / MIN))} 分钟` : s.label
-  const detail = run.relay || run.reason || ''
+  const detail = run.summary || run.reason || ''
   let go = ''
   if (run.conv || run.status === 'approval' || (run.status === 'running' && task.mode === 'existing'))
     go = `<button class="go" data-action="goto-conv" data-id="${run.id}">在会话中查看${icon('arrow-up-right', 's12')}</button>`
@@ -699,7 +699,7 @@ function renderDialog() {
       ['sync', '后台运行中', '运行不占用会话，你可以继续聊天；侧边栏和会话底部显示运行状态。'],
       ['weekly', '后台运行需要确认', '需要审批的操作在会话里确认，侧边栏行显示「待确认」。'],
       ['audit', '新建会话：有报告才新建会话', '没有值得报告的内容时不产生会话，只留运行记录。'],
-      ['recent', '最近运行', '跨任务看即将运行和已运行的记录，可按有结果、失败与错过筛选。'],
+      ['recent', '最近运行', '跨任务看即将运行和已运行的记录。每次完成的运行附一句话概要，由后台智能体写给你看；报告本身只给智能体。'],
       ['log', '失败的运行保留运行过程', '只有失败的运行保留过程供排查，7 天后删除。'],
       ['new', '新建任务：两种运行方式', '选择本地运行的智能体时，「使用已有会话」明确降级为空白上下文。'],
       ['run', '立即运行', '在任务详情点「立即运行」，3 秒后结果送达会话。']
@@ -829,10 +829,10 @@ function runNow(taskId) {
       Object.assign(run, { status: 'failed', reason: '网页抓取被拒绝（HTTP 403）', durationSec: 12, log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
       toast(`${icon('circle-x', 'bad')}定时任务失败：${esc(task.name)}`)
     } else if (taskId === 'audit') {
-      Object.assign(run, { status: 'silent', reason: '没有新的漏洞，智能体判断无需报告', durationSec: 58 })
+      Object.assign(run, { status: 'silent', summary: '没有发现新的漏洞。', durationSec: 58 })
     } else {
       runs.splice(runs.indexOf(run), 1)
-      const text = `${task.name}：这是立即运行产生的模拟报告。`
+      const text = '立即运行完成（模拟概要）。'
       const r = report(taskId, t, text, `刚才的「${task.name}」运行完了，这是给你的汇报（模拟内容）。`, { unread: true, durationSec: 3 })
       toast(`${icon('circle-check', 'ok')}「${esc(task.name)}」有新结果 <button class="lnk" style="text-decoration:underline" data-action="goto-conv" data-id="${r.id}">查看</button>`)
     }
