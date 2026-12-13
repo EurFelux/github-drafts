@@ -23,6 +23,8 @@
   --muted: oklch(0 0 0 / 0.05);
   --accent: oklch(0 0 0 / 0.055);
   --popover: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --border-subtle: oklch(0 0 0 / 0.04);
   --info: oklch(0.623 0.214 259.815);
   --success: oklch(0.723 0.219 149.579);
   --warning: oklch(0.769 0.188 70.08);
@@ -49,6 +51,8 @@
   --muted: oklch(1 0 0 / 0.08);
   --accent: oklch(1 0 0 / 0.08);
   --popover: oklch(0.255 0 0);
+  --card: oklch(0.2 0 0);
+  --border-subtle: oklch(1 0 0 / 0.05);
   --info: oklch(0.707 0.165 254.624);
   --success: oklch(0.792 0.209 151.711);
   --warning: oklch(0.828 0.189 84.429);
@@ -139,6 +143,20 @@ input, select, textarea { font: inherit; color: inherit; }
 .u .bub { max-width: 78%; background: var(--muted); border-radius: 16px; padding: 9px 14px; white-space: pre-wrap; }
 .a { margin: 10px 0 22px; white-space: pre-wrap; }
 .a .tool { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 8px; padding: 3px 8px; margin-bottom: 8px; white-space: nowrap; }
+/* Mirrors ScheduledTaskTool.tsx (the cron add/update result card). */
+.tcard { margin: 8px 0; width: 100%; max-width: 512px; border: 1px solid var(--border-subtle); background: var(--card); border-radius: 10px; padding: 12px; white-space: normal; }
+.tcard .h { display: flex; align-items: center; gap: 10px; }
+.tcard .h .ic { stroke-width: 1.5; color: var(--muted-foreground); }
+.tcard .nm { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcard .st { flex-shrink: 0; font-size: 12px; color: var(--muted-foreground); }
+.tcard .more { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
+.tcard .more:hover, .tcard .vw:hover { background: var(--accent); }
+.tcard .b { margin: 2px 0 0 26px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 12px; }
+.tcard .l { flex: 1 1 224px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tcard .sc { font-size: 12px; line-height: 19.5px; color: var(--muted-foreground); }
+.tcard .lr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+.tcard .lr.bad { color: var(--error); }
+.tcard .vw { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--muted-foreground); }
 .card { border: 1px solid var(--border); border-radius: 12px; background: var(--background-subtle); margin: 18px 0 12px; overflow: hidden; }
 .card-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
 .card-h .sp { flex: 1; }
@@ -270,6 +288,8 @@ input, select, textarea { font: inherit; color: inherit; }
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
 <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
 <symbol id="i-message-square-plus" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 8v6"/><path d="M9 11h6"/></symbol>
+<symbol id="i-calendar-clock" viewBox="0 0 24 24"><path d="M16 14v2.2l1.6 1"/><path d="M16 2v4"/><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M3 10h5"/><path d="M8 2v4"/><circle cx="16" cy="16" r="6"/></symbol>
+<symbol id="i-circle-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
 </svg>
 <div id="app"></div>
 <div class="toasts" id="toasts"></div>
@@ -279,6 +299,7 @@ const now = Date.now()
 const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
 const at = (dayOffset, h, m = 0) => startOfDay(now) + dayOffset * DAY + h * HOUR + m * MIN
 const nextDaily = (h, m = 0) => { let t = at(0, h, m); return t > now ? t : t + DAY }
+const nextWeekly = (weekday, h, m = 0) => { let t = at((weekday - new Date(now).getDay() + 7) % 7, h, m); return t > now ? t : t + 7 * DAY }
 const pad = (n) => String(n).padStart(2, '0')
 const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 function when(t) {
@@ -315,7 +336,7 @@ const tasks = [
     prompt: '整理 AI 领域过去 24 小时的新动态，只报和之前相比新出现的内容。' },
   { id: 'sync', name: '项目进度同步', agent: 'assistant', schedule: '每 2 小时', mode: 'existing', conv: 'c-sync', state: 'active', next: now + 118 * MIN,
     prompt: '读取看板和最近的提交，总结这两个小时的进展和新的阻塞。' },
-  { id: 'weekly', name: '周五周报整理', agent: 'assistant', schedule: '每周五 18:00', mode: 'existing', conv: 'c-weekly', state: 'active', next: now + 7 * DAY,
+  { id: 'weekly', name: '周五周报整理', agent: 'assistant', schedule: '每周五 18:00', mode: 'existing', conv: 'c-weekly', state: 'active', next: nextWeekly(5, 18),
     prompt: '汇总本周的进度同步和会议纪要，写成周报草稿保存到工作目录。' },
   { id: 'reading', name: '英语晨读打卡', agent: 'assistant', schedule: '工作日 07:30', mode: 'existing', conv: 'c-reading', state: 'paused',
     prompt: '挑一段适合晨读的英文短文，附上生词表。' },
@@ -484,9 +505,34 @@ function renderWorkSide() {
   </aside>`
 }
 
+const fmtNext = (t) => {
+  const zone = new Intl.DateTimeFormat('zh-CN', { timeZoneName: 'short' }).formatToParts(new Date(t)).find((p) => p.type === 'timeZoneName')?.value
+  return `${shortDate(t)}${zone ? ` (${zone})` : ''}`
+}
+function taskCard(task) {
+  const status = task.state === 'completed' ? '已触发' : task.state === 'paused' ? '已暂停' : '已启用'
+  const next = task.state === 'active' && task.next && task.schedule !== '一次性' ? ` · 下次运行 ${fmtNext(task.next)}` : ''
+  const last = lastRun(task.id)
+  let line = ''
+  if (last?.status === 'running' || last?.status === 'approval') line = `<span class="lr" style="color:var(--foreground)">${icon('loader-circle', 's12 spin')}运行中</span>`
+  else if (last?.status === 'failed') line = `<span class="lr bad">${icon('circle-x', 's12')}上次运行失败 · ${shortDate(last.at)}</span>`
+  else if (last?.status === 'missed') line = `<span class="lr">${icon('circle-stop', 's12')}上次运行已跳过 · ${shortDate(last.at)}</span>`
+  else if (last) line = `<span class="lr">${icon('circle-check', 's12')}上次运行成功 · ${shortDate(last.at + (last.durationSec || 0) * 1000)}</span>`
+  return `<div class="tcard">
+    <div class="h">${icon('calendar-clock')}<span class="nm">${esc(task.name)}</span><span class="st">${status}</span>
+      <button class="more" title="更多" data-action="noop">${icon('ellipsis')}</button></div>
+    <div class="b"><div class="l"><div class="sc">${esc(task.schedule)}${next}</div>${line}</div>
+      <button class="vw" data-action="goto-task" data-id="${task.id}">查看任务${icon('chevron-right', 's14')}</button></div>
+  </div>`
+}
+
 function renderMessage(m, c) {
   if (m.type === 'u') return `<div class="u"><div class="bub">${esc(m.text)}</div></div>`
-  if (m.type === 'a') return `<div class="a">${m.tool ? `<div class="tool">${icon('alarm-clock', 's12')}${m.tool}</div>\n` : ''}${esc(m.text)}</div>`
+  if (m.type === 'a') {
+    // The cron add result renders as the task card in place of the tool call, ahead of the reply text.
+    const task = m.tool === '创建定时任务' && c.taskId ? taskById(c.taskId) : null
+    return `<div class="a">${task ? taskCard(task) : ''}${esc(m.text)}</div>`
+  }
   const run = runs.find((r) => r.id === m.runId)
   const task = taskById(run.taskId)
   return `<div class="card draft" id="card-${run.id}">
