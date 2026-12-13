@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · 定时任务重设计</title>
+<!--
+  PROTOTYPE — throwaway. Product shape proposed in CherryHQ/cherry-studio#27567: every scheduled run happens in
+  the background and only its report reaches a conversation; the Work sidebar lists task conversations under
+  their Agents; the Scheduled Tasks page becomes a management page. All data and behavior are simulated in
+  memory. URL options: ?theme=light, ?page=tasks.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --window: oklch(0.955 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.213 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --tertiary: oklch(0.669 0 0);
+  --border: oklch(0 0 0 / 0.1);
+  --background-subtle: oklch(0 0 0 / 0.025);
+  --muted: oklch(0 0 0 / 0.05);
+  --accent: oklch(0 0 0 / 0.055);
+  --popover: oklch(1 0 0);
+  --info: oklch(0.623 0.214 259.815);
+  --success: oklch(0.723 0.219 149.579);
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-subtle: oklch(0.987 0.022 95.277);
+  --warning-subtle-foreground: oklch(0.473 0.137 46.201);
+  --warning-border: oklch(0.924 0.12 95.746);
+  --error: oklch(0.637 0.237 25.331);
+  --emphasis: oklch(0.213 0 0);
+  --emphasis-foreground: oklch(1 0 0);
+  --pop-shadow: 0 12px 32px oklch(0 0 0 / 0.14), 0 1px 3px oklch(0 0 0 / 0.08);
+  --anno: oklch(0.6 0.22 350);
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --window: oklch(0.175 0 0);
+  --background: oklch(0.205 0 0);
+  --foreground: oklch(0.931 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --tertiary: oklch(0.559 0 0);
+  --border: oklch(1 0 0 / 0.09);
+  --background-subtle: oklch(1 0 0 / 0.025);
+  --muted: oklch(1 0 0 / 0.08);
+  --accent: oklch(1 0 0 / 0.08);
+  --popover: oklch(0.255 0 0);
+  --info: oklch(0.707 0.165 254.624);
+  --success: oklch(0.792 0.209 151.711);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-subtle: oklch(0.32 0.07 70 / 0.6);
+  --warning-subtle-foreground: oklch(0.962 0.059 95.617);
+  --warning-border: oklch(0.555 0.163 48.998);
+  --error: oklch(0.704 0.191 22.216);
+  --emphasis: oklch(0.931 0 0);
+  --emphasis-foreground: oklch(0.209 0 0);
+  --pop-shadow: 0 12px 32px oklch(0 0 0 / 0.5), 0 1px 3px oklch(0 0 0 / 0.4);
+  --anno: oklch(0.72 0.18 350);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--window); color: var(--foreground); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+input, select, textarea { font: inherit; color: inherit; }
+.ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.s12 { width: 12px; height: 12px; } .s14 { width: 14px; height: 14px; } .s18 { width: 18px; height: 18px; } .s20 { width: 20px; height: 20px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 3px var(--info); } }
+.flash { animation: flash 1.2s ease 2; }
+.muted { color: var(--muted-foreground); } .tert { color: var(--tertiary); }
+.ok { color: var(--success); } .bad { color: var(--error); } .inf { color: var(--info); } .warn { color: var(--warning); }
+.dot5 { width: 5px; height: 5px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+.draft { outline: 1.5px dashed var(--anno); outline-offset: 3px; }
+.hide-draft .draft { outline: none; }
+.dlg .draft { outline-offset: 7px; border-radius: 6px; }
+.dlg.draft { outline-offset: 3px; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ---------- window shell ---------- */
+.win { display: flex; flex-direction: column; height: 100vh; }
+.tabs { height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 88px; }
+.tab { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--accent); font-size: 13px; font-weight: 500; min-width: 180px; }
+.tab .x { margin-left: auto; color: var(--muted-foreground); }
+.tabs .sp { flex: 1; }
+.proto { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 10px; border-radius: 999px; border: 1px dashed var(--anno); font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+.proto b { color: var(--anno); font-weight: 600; margin-right: 6px; }
+.proto a { color: inherit; }
+.proto .pb { height: 20px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
+.proto .pb:hover { background: var(--accent); color: var(--foreground); }
+.body { flex: 1; min-height: 0; display: flex; }
+.rail { width: 64px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 12px; }
+.rail .nav { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--muted-foreground); position: relative; }
+.rail .nav:hover { background: var(--accent); color: var(--foreground); }
+.rail .nav.on { background: var(--accent); color: var(--foreground); }
+.rail .nav[disabled] { opacity: .45; cursor: default; }
+.rail .nav[disabled]:hover { background: none; }
+.rail .sp { flex: 1; }
+.me { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, oklch(0.75 0.08 160), oklch(0.6 0.08 200)); position: relative; }
+.panel { flex: 1; min-width: 0; display: flex; margin: 0 8px 8px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--background); overflow: hidden; }
+
+/* ---------- shared list bits ---------- */
+.side { flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.side-h { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px; flex-shrink: 0; }
+.side-h .hb { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; flex: 1; }
+.side-h .hb:hover { background: var(--accent); }
+.side-h .ib { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted-foreground); }
+.side-h .ib:hover { background: var(--accent); color: var(--foreground); }
+.side-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.sec { font-size: 12px; color: var(--tertiary); padding: 12px 10px 4px; }
+.emo { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; background: var(--accent); flex-shrink: 0; }
+.emo.sm { width: 18px; height: 18px; font-size: 11px; }
+.grp { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+.row { position: relative; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 6px 0 40px; border-radius: 8px; cursor: pointer; }
+.row:hover, .row.on { background: var(--accent); }
+.row .ttl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .meta { display: flex; align-items: center; flex-shrink: 0; font-size: 11px; white-space: nowrap; }
+.row .slot { width: 20px; height: 20px; display: grid; place-items: center; }
+.row .acts { display: none; gap: 2px; }
+.row:hover .meta { display: none; }
+.row:hover .acts { display: flex; }
+.row .act { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--muted-foreground); }
+.row .act:hover { background: var(--accent); color: var(--foreground); }
+
+/* ---------- work page ---------- */
+.work-side { width: 272px; }
+.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chat-h { height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 12px; white-space: nowrap; }
+.chat-h .sp { flex: 1; }
+.chat-h .chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.chat-h .ib { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted-foreground); }
+.msgs { flex: 1; overflow-y: auto; padding: 16px 0 24px; }
+.col { max-width: 780px; margin: 0 auto; padding: 0 32px; }
+.u { display: flex; justify-content: flex-end; margin: 14px 0 22px; }
+.u .bub { max-width: 78%; background: var(--muted); border-radius: 16px; padding: 9px 14px; white-space: pre-wrap; }
+.a { margin: 10px 0 22px; white-space: pre-wrap; }
+.a .tool { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 8px; padding: 3px 8px; margin-bottom: 8px; white-space: nowrap; }
+.card { border: 1px solid var(--border); border-radius: 12px; background: var(--background-subtle); margin: 18px 0 12px; overflow: hidden; }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.card-h .sp { flex: 1; }
+.card-h .lnk { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-foreground); padding: 2px 6px; border-radius: 6px; }
+.card-h .lnk:hover { background: var(--accent); color: var(--foreground); }
+.card-b { padding: 10px 14px 12px; white-space: pre-wrap; }
+.notice { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 18px 0 8px; font-size: 13px; }
+.notice.warn { border-color: var(--warning-border); background: var(--warning-subtle); color: var(--warning-subtle-foreground); }
+.notice .sp { flex: 1; }
+.notice .nb { height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-size: 13px; }
+.notice .nb.primary { background: var(--emphasis); color: var(--emphasis-foreground); border-color: transparent; }
+.composer { flex-shrink: 0; padding: 0 32px 16px; }
+.composer .box { max-width: 780px; margin: 0 auto; border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px 10px; background: var(--background); }
+.composer .ph { color: var(--tertiary); height: 24px; }
+.composer .tools { display: flex; align-items: center; gap: 14px; color: var(--muted-foreground); margin-top: 10px; }
+.composer .tools .sp { flex: 1; }
+.composer .send { width: 30px; height: 30px; border-radius: 50%; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
+.empty { flex: 1; display: grid; place-items: center; color: var(--muted-foreground); }
+
+/* ---------- tasks page ---------- */
+.task-side { width: 272px; }
+.trow { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.trow:hover, .trow.on { background: var(--accent); }
+.trow .tx { flex: 1; min-width: 0; }
+.trow .t1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .t2 { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .slot { width: 20px; height: 20px; display: grid; place-items: center; flex-shrink: 0; }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--success); color: oklch(0.2 0 0); font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar { height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--border); }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--muted-foreground); }
+.tb:hover { background: var(--accent); color: var(--foreground); }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--muted); }
+.seg button { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 13px; color: var(--muted-foreground); }
+.seg button.on { background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px oklch(0 0 0 / 0.15); }
+.scroll { flex: 1; overflow-y: auto; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 24px 40px; }
+.h2 { font-size: 12px; color: var(--tertiary); margin: 4px 0 6px; padding: 0 8px; }
+.day { font-size: 11px; color: var(--tertiary); padding: 10px 8px 2px; }
+.up { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.up .when { width: 92px; color: var(--muted-foreground); }
+.run { position: relative; display: flex; gap: 10px; padding: 8px 8px; border-radius: 8px; }
+.run:hover { background: var(--accent); }
+.run .tx { flex: 1; min-width: 0; }
+.run .l1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.run .l1 .task { font-weight: 600; }
+.run .l2 { font-size: 13px; color: var(--muted-foreground); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.run .go { position: absolute; right: 8px; top: 7px; display: none; align-items: center; gap: 3px; font-size: 12px; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); }
+.run:hover .go { display: inline-flex; }
+.run .udot { position: absolute; right: 14px; top: 16px; }
+.run:hover .udot { display: none; }
+.info { display: flex; align-items: flex-start; gap: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 22px; }
+.info .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.info .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--muted-foreground); }
+.ob { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); white-space: nowrap; }
+.ob:hover { background: var(--accent); }
+
+/* ---------- dialogs / toasts ---------- */
+.scrim { position: fixed; inset: 0; background: oklch(0 0 0 / 0.45); display: grid; place-items: center; z-index: 50; }
+.dlg { width: 560px; max-height: calc(100vh - 80px); overflow-y: auto; background: var(--popover); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--pop-shadow); padding: 18px 20px 16px; }
+.dlg h3 { margin: 0 0 14px; font-size: 16px; }
+.fld { margin-bottom: 14px; }
+.fld > label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.fld input, .fld select, .fld textarea { width: 100%; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 0 10px; outline: none; }
+.fld textarea { height: 72px; padding: 8px 10px; resize: none; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opt { text-align: left; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.opt.on { border-color: var(--foreground); }
+.opt b { display: block; font-weight: 600; font-size: 13px; }
+.opt span { display: block; font-size: 12px; color: var(--muted-foreground); margin-top: 2px; }
+.hint { font-size: 12px; color: var(--muted-foreground); margin-top: 6px; }
+.hint.warn { color: var(--warning-subtle-foreground); background: var(--warning-subtle); border: 1px solid var(--warning-border); border-radius: 8px; padding: 6px 10px; }
+.dlg-f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.btn { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border); }
+.btn.primary { background: var(--emphasis); color: var(--emphasis-foreground); border-color: transparent; }
+.log { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--background-subtle); display: flex; flex-direction: column; gap: 6px; }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+.toast { display: flex; align-items: center; gap: 8px; max-width: 360px; background: var(--popover); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--pop-shadow); padding: 10px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-mouse-pointer-click" viewBox="0 0 24 24"><path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/></symbol>
+<symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-file-search" viewBox="0 0 24 24"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="m9 18-1.5-1.5"/><circle cx="5" cy="14" r="3"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="i-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+<symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-alarm-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+<symbol id="i-shield-alert" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-circle-slash" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-list-collapse" viewBox="0 0 24 24"><path d="M10 5h11"/><path d="M10 12h11"/><path d="M10 19h11"/><path d="m3 10 3-3-3-3"/><path d="m3 20 3-3-3-3"/></symbol>
+<symbol id="i-tool-case" viewBox="0 0 24 24"><path d="M10 15h4"/><path d="m14.817 10.995-.971-1.45 1.034-1.232a2 2 0 0 0-2.025-3.238l-1.82.364L9.91 3.885a2 2 0 0 0-3.625.748L6.141 6.55l-1.725.426a2 2 0 0 0-.19 3.756l.657.27"/><path d="m18.822 10.995 2.26-5.38a1 1 0 0 0-.557-1.318L16.954 2.9a1 1 0 0 0-1.281.533l-.924 2.122"/><path d="M4 12.006A1 1 0 0 1 4.994 11H19a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+<symbol id="i-ellipsis-vertical" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-circle-dashed" viewBox="0 0 24 24"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-message-square-plus" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 8v6"/><path d="M9 11h6"/></symbol>
+</svg>
+<div id="app"></div>
+<div class="toasts" id="toasts"></div>
+<script>
+const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR
+const now = Date.now()
+const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
+const at = (dayOffset, h, m = 0) => startOfDay(now) + dayOffset * DAY + h * HOUR + m * MIN
+const nextDaily = (h, m = 0) => { let t = at(0, h, m); return t > now ? t : t + DAY }
+const pad = (n) => String(n).padStart(2, '0')
+const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+function when(t) {
+  const diff = Math.round((startOfDay(t) - startOfDay(now)) / DAY)
+  const d = new Date(t)
+  if (diff === 0) return `今天 ${hm(t)}`
+  if (diff === 1) return `明天 ${hm(t)}`
+  if (diff === -1) return `昨天 ${hm(t)}`
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm(t)}`
+}
+function dayLabel(t) {
+  const diff = Math.round((startOfDay(t) - startOfDay(now)) / DAY)
+  if (diff === 0) return '今天'
+  if (diff === -1) return '昨天'
+  const d = new Date(t)
+  return `${d.getMonth() + 1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]}`
+}
+const shortDate = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${hm(t)}` }
+const dur = (s) => (s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const icon = (name, cls = '') => `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`
+
+// ---------- data ----------
+const AGENTS = {
+  claw: { name: 'Cherry Claw', emoji: '🦞' },
+  assistant: { name: 'Cherry Assistant', emoji: '🍒' },
+  research: { name: '研究助理', emoji: '📚' },
+  codex: { name: 'Codex（本地）', emoji: '🧑‍💻', local: true }
+}
+const MODE = { existing: '使用已有会话', fresh: '新建会话' }
+
+const tasks = [
+  { id: 'digest', name: '每日 AI 动态摘要', agent: 'claw', schedule: '每天 09:00', mode: 'existing', conv: 'c-digest', state: 'active', next: nextDaily(9),
+    prompt: '整理 AI 领域过去 24 小时的新动态，只报和之前相比新出现的内容。' },
+  { id: 'sync', name: '项目进度同步', agent: 'assistant', schedule: '每 2 小时', mode: 'existing', conv: 'c-sync', state: 'active', next: now + 118 * MIN,
+    prompt: '读取看板和最近的提交，总结这两个小时的进展和新的阻塞。' },
+  { id: 'weekly', name: '周五周报整理', agent: 'assistant', schedule: '每周五 18:00', mode: 'existing', conv: 'c-weekly', state: 'active', next: now + 7 * DAY,
+    prompt: '汇总本周的进度同步和会议纪要，写成周报草稿保存到工作目录。' },
+  { id: 'reading', name: '英语晨读打卡', agent: 'assistant', schedule: '工作日 07:30', mode: 'existing', conv: 'c-reading', state: 'paused',
+    prompt: '挑一段适合晨读的英文短文，附上生词表。' },
+  { id: 'audit', name: '依赖安全巡检', agent: 'assistant', schedule: '每 6 小时', mode: 'fresh', state: 'active', next: now + 5 * HOUR + 21 * MIN,
+    prompt: '运行依赖安全检查。没有新的漏洞就不用报告。' },
+  { id: 'price', name: '竞品价格监控', agent: 'research', schedule: '每天 12:00', mode: 'fresh', state: 'active', next: nextDaily(12),
+    prompt: '抓取三家竞品的定价页，价格有变化时报告变化。' },
+  { id: 'release', name: '发布前检查提醒', agent: 'research', schedule: '一次性', mode: 'fresh', state: 'completed',
+    prompt: '检查发布清单里还没完成的项，提醒负责人。' }
+]
+const taskById = (id) => tasks.find((t) => t.id === id)
+
+// status: running | approval | completed (with report) | silent | failed | missed
+let runSeq = 0
+const runs = []
+function addRun(taskId, t, status, extra = {}) {
+  const run = { id: `r${++runSeq}`, taskId, at: t, status, ...extra }
+  runs.push(run)
+  return run
+}
+
+// Conversations: bound (task conversation), result (one per reported run), or ordinary.
+const convs = {}
+function conv(id, agent, name, kind, messages, extra = {}) {
+  convs[id] = { id, agent, name, kind, messages, unread: false, last: 0, ...extra }
+  return convs[id]
+}
+const U = (text) => ({ type: 'u', text })
+const A = (text, tool) => ({ type: 'a', text, tool })
+const CARD = (runId) => ({ type: 'card', runId })
+
+function report(taskId, t, text, relay, extra = {}) {
+  const task = taskById(taskId)
+  const run = addRun(taskId, t, 'completed', { report: text, durationSec: extra.durationSec ?? 30 + (runSeq % 7) * 4, unread: !!extra.unread })
+  if (task.mode === 'existing') {
+    const c = convs[task.conv]
+    c.messages.push(CARD(run.id), A(relay))
+    c.last = Math.max(c.last, t)
+    run.conv = c.id
+    if (extra.unread) c.unread = true
+  } else {
+    const c = conv(`c-${run.id}`, task.agent, `${task.name} · ${shortDate(t)}`, 'result', [CARD(run.id), A(relay)], { last: t, taskId })
+    run.conv = c.id
+    if (extra.unread) c.unread = true
+  }
+  return run
+}
+
+conv('c-digest', 'claw', '每日 AI 动态摘要', 'bound', [
+  U('每天早上 9 点帮我看一下 AI 领域有什么新动态。只报和前一天相比新出现的，别重复。'),
+  A('好的，已创建定时任务「每日 AI 动态摘要」：每天 09:00 在后台运行，结果发到这个会话。\n每次运行都会带着这个会话的上下文，所以我会对照之前报过的内容，只报新的。', '创建定时任务')
+], { taskId: 'digest', last: at(-5, 21, 10) })
+conv('c-sync', 'assistant', '项目进度同步', 'bound', [
+  U('每两个小时帮我看一下看板和最近的提交，有进展或者新的阻塞就告诉我。'),
+  A('好的，已创建定时任务「项目进度同步」：每 2 小时在后台运行一次，结果发到这个会话。', '创建定时任务')
+], { taskId: 'sync', last: at(-1, 10, 2) })
+conv('c-weekly', 'assistant', '周五周报整理', 'bound', [
+  U('每周五下午 6 点，把这周的进度同步和会议纪要汇总成周报草稿。'),
+  A('好的，已创建定时任务「周五周报整理」：每周五 18:00 运行，草稿保存到工作目录，结果发到这个会话。', '创建定时任务')
+], { taskId: 'weekly', last: at(-14, 17, 40) })
+conv('c-reading', 'assistant', '英语晨读打卡', 'bound', [
+  U('工作日早上 7 点半给我一段英文晨读材料，附生词。'),
+  A('好的，已创建定时任务「英语晨读打卡」：工作日 07:30 运行，材料发到这个会话。', '创建定时任务')
+], { taskId: 'reading', last: at(-20, 7, 0) })
+conv('c-notes', 'assistant', '整理本周会议纪要', 'ordinary', [
+  U('帮我把这三份会议记录整理成一份纪要，按议题分组。'),
+  A('已整理好，按「发布计划」「登录页改版」「招聘」三个议题分组，每个议题列出结论和待办。')
+], { last: at(0, 11, 20) })
+conv('c-login', 'assistant', '重构登录页表单校验', 'ordinary', [
+  U('登录页的表单校验逻辑太乱了，帮我重构一下。'),
+  A('我把校验规则抽成了一个 schema，错误提示统一在字段下方显示。改动涉及 3 个文件，测试都已通过。')
+], { last: at(-1, 16, 5) })
+conv('c-crawler', 'claw', '写一个抓取 arXiv 的脚本', 'ordinary', [
+  U('写一个脚本，每天抓 arXiv 上 cs.CL 的新论文标题和摘要。'),
+  A('脚本已写好，放在 scripts/arxiv.py，支持按分类和日期过滤。')
+], { last: at(-2, 15, 30) })
+
+// digest: existing session
+report('digest', at(-3, 9), '今日要点：1. 一款本地模型推理框架发布 2.0；2. 两篇 Agent 安全研究。共 5 条。',
+  '今天有 5 条新动态，最值得看的是本地推理框架 2.0：它把长上下文的显存占用降了一半左右。两篇 Agent 安全研究都在讨论工具调用的提示注入，我列了要点在下面，需要的话可以展开讲。')
+addRun('digest', at(-2, 9), 'missed', { reason: '应用未运行' })
+report('digest', at(-1, 9), '今日要点：1. 多模态模型价格下调；2. 新的 MCP 规范草案公开征求意见。共 4 条。',
+  '昨天之后新出现的有 4 条。和前天比，主要变化是两家厂商同时下调了多模态模型价格；MCP 规范草案开始公开征求意见，截止到下周三。')
+convs['c-digest'].messages.push(U('MCP 那个草案具体改了什么？'), A('主要有三点：工具描述支持结构化的输入输出示例；新增会话级的权限声明；废弃了旧的 SSE 传输。第二点和我们的审批卡片关系最大。'))
+report('digest', at(0, 9), '今日要点：1. 两家实验室发布新的开源推理模型；2. 一篇关于长上下文评测的论文引起讨论；3. 某编辑器上线 Agent 模式。共 6 条。',
+  '今天有 6 条新动态。和昨天相比，最大的新闻是两家实验室同时发布了开源推理模型，参数规模都在 30B 左右。你昨天问的 MCP 草案今天没有新进展。')
+addRun('digest', at(-4, 9), 'failed', { reason: '模型请求超时（120 秒）', log: ['读取会话上下文（fork 自主会话）', '调用 web_search：AI news last 24h', '调用模型生成摘要…', '错误：模型请求超时（120 秒）'] })
+
+// sync: existing session, one run in progress
+addRun('sync', now - 6 * HOUR - 4 * MIN, 'silent', { durationSec: 21, reason: '这两小时没有新的进展，智能体判断无需报告' })
+report('sync', now - 4 * HOUR - 2 * MIN, '上午完成 2 项，新增 1 项阻塞：等待设计稿。', '上午完成了 2 项：接口文档补全、CI 缓存修复。新增 1 个阻塞：登录页改版在等设计稿，预计明天给到。')
+report('sync', now - 2 * HOUR - 2 * MIN, '下午完成 3 项：登录页改版合并、修复 2 个回归。剩余 4 项。', '下午进展不错：登录页改版已合并，上午那个设计稿的阻塞解除了；另外修复了 2 个回归。本周还剩 4 项。')
+addRun('sync', now - 2 * MIN, 'running')
+
+// weekly: existing session, current run awaiting approval
+report('weekly', at(-7, 18), '第 49 周周报草稿已保存：完成 11 项，延期 2 项。', '第 49 周的周报草稿已经保存到工作目录的 周报-第49周.md。本周完成 11 项，延期 2 项，延期原因都写在草稿里了，你看一下要不要调整措辞。')
+addRun('weekly', now - 6 * MIN, 'approval', { reason: '等待确认：写入文件 周报-第50周.md' })
+
+// reading: paused
+report('reading', at(-6, 7, 30), '今天的晨读：一段关于城市养蜂的短文，附 8 个生词。', '今天的晨读材料是一段关于城市养蜂的短文，大约 180 词，生词表附在后面。')
+
+// audit: new session
+addRun('audit', now - 40 * MIN, 'silent', { durationSec: 74, reason: '没有新的漏洞，智能体判断无需报告' })
+addRun('audit', now - 6 * HOUR - 40 * MIN, 'silent', { durationSec: 69, reason: '没有新的漏洞，智能体判断无需报告' })
+report('audit', at(-1, 16, 33), '发现 1 个高危漏洞：lodash 4.17.20 存在原型污染（CVE-2026-1234），影响 2 个包。',
+  '依赖巡检发现 1 个高危漏洞：lodash 4.17.20 有原型污染问题，影响 web 和 server 两个包。升级到 4.17.22 就能修复，改动只涉及锁文件。要我现在升级吗？', { unread: true })
+const auditReportConv = runs.at(-1).conv
+addRun('audit', at(-2, 10, 33), 'failed', { reason: 'npm audit 超时', log: ['运行 npm audit --json', '等待 120 秒无输出', '错误：npm audit 超时'] })
+
+// price: new session
+addRun('price', at(0, 12), 'failed', { reason: '网页抓取被拒绝（HTTP 403）', log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
+addRun('price', at(-1, 12), 'failed', { reason: '网页抓取被拒绝（HTTP 403）', log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
+report('price', at(-3, 12), '竞品 A 专业版从 ¥99 降到 ¥79；B、C 无变化。', '竞品 A 把专业版从每月 99 元降到了 79 元，团队版没变；B 和 C 的价格都没有变化。')
+
+// release: new session, one-off
+report('release', at(-4, 15), '发布清单还有 3 项未完成，已提醒负责人。', '发布清单里还有 3 项没完成：更新日志、Windows 签名、文档截图。我已经在群里提醒了对应的负责人。')
+
+// ---------- state ----------
+const params = new URLSearchParams(location.search)
+const state = {
+  page: params.get('page') === 'tasks' ? 'tasks' : 'work',
+  theme: params.get('theme') === 'light' ? 'light' : 'dark',
+  conv: 'c-digest',
+  sel: { kind: 'recent' },
+  filter: 'all',
+  dialog: null,
+  focus: null,
+  showDraft: true
+}
+
+const lastRun = (taskId) => runs.filter((r) => r.taskId === taskId).sort((a, b) => b.at - a.at)[0]
+const liveRun = (taskId) => runs.find((r) => r.taskId === taskId && (r.status === 'running' || r.status === 'approval'))
+const unreadRuns = () => runs.filter((r) => r.unread)
+
+// ---------- work page ----------
+function convMarker(c) {
+  const task = c.kind === 'bound' ? taskById(c.taskId) : null
+  if (!task) return c.unread ? `<span class="meta"><span class="slot"><span class="dot5"></span></span></span>` : ''
+  const live = liveRun(task.id)
+  if (live?.status === 'approval')
+    return `<span class="meta warn">待确认<span class="slot">${icon('shield-alert', 's12')}</span></span>`
+  let text = '', tone = 'tert'
+  if (live?.status === 'running') { text = '运行中'; tone = 'inf' }
+  else if (task.state === 'paused') text = '已暂停'
+  else if (task.state === 'completed') text = '已结束'
+  else if (task.next) text = when(task.next)
+  const slot = live?.status === 'running' ? icon('loader-circle', 's12 spin inf') : c.unread ? '<span class="dot5"></span>' : icon('alarm-clock', 's12')
+  return `<span class="meta ${tone} tnum">${text}<span class="slot">${slot}</span></span>`
+}
+
+function renderWorkSide() {
+  const groups = Object.keys(AGENTS).map((agentId) => {
+    const list = Object.values(convs).filter((c) => c.agent === agentId).sort((a, b) => b.last - a.last)
+    if (!list.length) return ''
+    const rows = list.map((c) => `
+      <div class="row ${state.conv === c.id ? 'on' : ''}" data-action="open-conv" data-id="${c.id}">
+        <span class="ttl">${esc(c.name)}</span>
+        ${convMarker(c)}
+        <span class="acts"><button class="act" title="固定" data-action="noop">${icon('pin', 's14')}</button><button class="act" title="归档" data-action="noop">${icon('archive', 's14')}</button></span>
+      </div>`).join('')
+    return `<div class="grp"><span class="emo">${AGENTS[agentId].emoji}</span>${AGENTS[agentId].name}</div>${rows}`
+  }).join('')
+  return `<aside class="side work-side">
+    <div class="side-h"><button class="hb" data-action="noop">${icon('plus')}添加智能体</button><button class="ib" data-action="noop">${icon('ellipsis')}</button></div>
+    <div class="side-list" data-scroll="work-side">${groups}</div>
+  </aside>`
+}
+
+function renderMessage(m, c) {
+  if (m.type === 'u') return `<div class="u"><div class="bub">${esc(m.text)}</div></div>`
+  if (m.type === 'a') return `<div class="a">${m.tool ? `<div class="tool">${icon('alarm-clock', 's12')}${m.tool}</div>\n` : ''}${esc(m.text)}</div>`
+  const run = runs.find((r) => r.id === m.runId)
+  const task = taskById(run.taskId)
+  return `<div class="card draft" id="card-${run.id}">
+    <div class="card-h">${icon('alarm-clock', 's14')}<span>定时任务 · ${esc(task.name)}</span><span class="tert tnum">${when(run.at)}</span><span class="sp"></span>
+      <button class="lnk" data-action="goto-run" data-id="${run.id}">运行记录${icon('arrow-up-right', 's12')}</button></div>
+    <div class="card-b">${esc(run.report)}</div>
+  </div>`
+}
+
+function renderChat() {
+  const c = convs[state.conv]
+  if (!c) return `<section class="chat"><div class="empty">选择一个会话</div></section>`
+  const agent = AGENTS[c.agent]
+  const task = c.kind === 'bound' ? taskById(c.taskId) : null
+  const live = task && liveRun(task.id)
+  let tail = ''
+  if (live?.status === 'running')
+    tail = `<div class="notice draft">${icon('loader-circle', 'spin inf')}<span>「${esc(task.name)}」正在后台运行，已 ${Math.max(1, Math.round((now - live.at) / MIN))} 分钟。结果会发到这里。</span></div>`
+  if (live?.status === 'approval')
+    tail = `<div class="notice warn draft">${icon('shield-alert')}<span>「${esc(task.name)}」的后台运行需要确认：写入文件 周报-第50周.md</span><span class="sp"></span>
+      <button class="nb" data-action="approve" data-id="${live.id}" data-ok="0">拒绝</button><button class="nb primary" data-action="approve" data-id="${live.id}" data-ok="1">允许</button></div>`
+  if (task?.state === 'paused')
+    tail = `<div class="notice">${icon('pause', 'tert')}<span class="muted">定时任务「${esc(task.name)}」已暂停。</span><span class="sp"></span><button class="nb" data-action="goto-task" data-id="${task.id}">管理任务</button></div>`
+  return `<section class="chat">
+    <div class="chat-h">
+      <span class="ib">${icon('panel-left')}</span>
+      <span class="chip"><span class="emo sm">${agent.emoji}</span>${agent.name}${icon('chevron-down', 's14 tert')}</span>
+      <span class="chip muted">${icon('sparkles', 's14')}DeepSeek V4.1 Flash${icon('chevron-down', 's14 tert')}</span>
+      <span class="chip muted">${icon('circle-slash', 's14')}不使用工作目录${icon('chevron-down', 's14 tert')}</span>
+      <span class="sp"></span>
+      ${task ? `<button class="tb" data-action="goto-task" data-id="${task.id}">${icon('alarm-clock', 's14')}定时任务</button>` : ''}
+      <span class="ib">${icon('globe')}</span><span class="ib">${icon('list-collapse')}</span>
+    </div>
+    <div class="msgs" data-scroll="msgs-${c.id}"><div class="col">${c.messages.map((m) => renderMessage(m, c)).join('')}${tail}</div></div>
+    <div class="composer"><div class="box"><div class="ph">输入消息，输入 / 搜索路径或命令，输入 @ 引用文件或会话</div>
+      <div class="tools">${icon('message-square-plus')}${icon('tool-case')}${icon('shield-check')}${icon('plus')}<span class="sp"></span>${icon('mic')}<span class="send">${icon('arrow-up')}</span></div></div></div>
+  </section>`
+}
+
+// ---------- tasks page ----------
+const STATUS = {
+  running: { label: '运行中', icon: 'loader-circle', tone: 'inf', spin: true },
+  approval: { label: '待确认', icon: 'shield-alert', tone: 'warn' },
+  completed: { label: '完成', icon: 'circle-check', tone: 'ok' },
+  silent: { label: '完成 · 未发送报告', icon: 'circle-check', tone: 'tert' },
+  failed: { label: '失败', icon: 'circle-x', tone: 'bad' },
+  missed: { label: '错过', icon: 'circle-dashed', tone: 'tert' }
+}
+
+function taskIndicator(task) {
+  const live = liveRun(task.id)
+  if (live?.status === 'running') return icon('loader-circle', 'spin inf')
+  if (live?.status === 'approval') return icon('shield-alert', 'warn')
+  if (runs.some((r) => r.taskId === task.id && r.unread)) return '<span class="dot5" style="width:7px;height:7px"></span>'
+  if (lastRun(task.id)?.status === 'failed') return icon('circle-x', 'bad')
+  return ''
+}
+
+function renderTaskSide() {
+  const sections = [['active', '活跃'], ['paused', '已暂停'], ['completed', '已完成']].map(([key, label]) => {
+    const list = tasks.filter((t) => t.state === key)
+    if (!list.length) return ''
+    return `<div class="sec">${label}</div>` + list.map((t) => `
+      <div class="trow ${state.sel.kind === 'task' && state.sel.id === t.id ? 'on' : ''}" data-action="sel-task" data-id="${t.id}">
+        <div class="tx"><div class="t1">${esc(t.name)}</div><div class="t2">${AGENTS[t.agent].name} · ${esc(t.schedule)}</div></div>
+        <span class="slot">${taskIndicator(t)}</span>
+      </div>`).join('')
+  }).join('')
+  const unread = unreadRuns().length
+  return `<aside class="side task-side">
+    <div class="side-h"><button class="hb" data-action="new-task">${icon('plus')}新建任务</button></div>
+    <div class="side-list" data-scroll="task-side">
+      <div class="trow ${state.sel.kind === 'recent' ? 'on' : ''}" data-action="sel-recent">${icon('history', 'muted')}<div class="tx"><div class="t1">最近运行</div></div>${unread ? `<span class="badge">${unread}</span>` : ''}</div>
+      ${sections}
+    </div>
+  </aside>`
+}
+
+function runRow(run, showTask) {
+  const task = taskById(run.taskId)
+  const s = STATUS[run.status]
+  const label = run.status === 'running' ? `运行中 · 已 ${Math.max(1, Math.round((now - run.at) / MIN))} 分钟` : s.label
+  const detail = run.report || run.reason || ''
+  let go = ''
+  if (run.conv || run.status === 'approval' || (run.status === 'running' && task.mode === 'existing'))
+    go = `<button class="go" data-action="goto-conv" data-id="${run.id}">在会话中查看${icon('arrow-up-right', 's12')}</button>`
+  else if (run.status === 'failed') go = `<button class="go draft" data-action="show-log" data-id="${run.id}">查看运行过程</button>`
+  return `<div class="run ${state.focus === run.id ? 'flash' : ''}" id="run-${run.id}">
+    ${icon(s.icon, `${s.tone} ${s.spin ? 'spin' : ''}`).replace('class="ic', 'style="margin-top:2px" class="ic')}
+    <div class="tx">
+      <div class="l1"><span class="tnum">${hm(run.at)}</span>${showTask ? `<span class="task">${esc(task.name)}</span><span class="muted">${AGENTS[task.agent].emoji} ${AGENTS[task.agent].name}</span>` : ''}
+        <span class="${s.tone}">${label}</span>${run.durationSec ? `<span class="tert">${dur(run.durationSec)}</span>` : ''}</div>
+      ${detail ? `<div class="l2">${esc(detail)}</div>` : ''}
+    </div>
+    ${run.unread ? '<span class="dot5 udot"></span>' : ''}
+    ${go}
+  </div>`
+}
+
+function runList(list, showTask) {
+  let out = '', prev = ''
+  for (const run of list) {
+    const d = dayLabel(run.at)
+    if (d !== prev) { out += `<div class="day">${d}</div>`; prev = d }
+    out += runRow(run, showTask)
+  }
+  return out || '<div class="day">没有运行记录</div>'
+}
+
+function renderRecent() {
+  const filtered = runs.filter((r) => state.filter === 'all' ? true : state.filter === 'report' ? r.report : r.status === 'failed' || r.status === 'missed')
+    .sort((a, b) => b.at - a.at)
+  const upcoming = tasks.filter((t) => t.state === 'active' && t.next).sort((a, b) => a.next - b.next).slice(0, 3)
+  return `<div class="main">
+    <div class="bar"><h1>最近运行</h1>
+      <div class="seg">${[['all', '全部'], ['report', '有结果'], ['bad', '失败与错过']].map(([k, l]) => `<button class="${state.filter === k ? 'on' : ''}" data-action="filter" data-id="${k}">${l}</button>`).join('')}</div>
+    </div>
+    <div class="scroll" data-scroll="recent"><div class="wrap">
+      <div class="h2">即将运行</div>
+      ${upcoming.map((t) => `<div class="up">${icon('alarm-clock', 'tert')}<span class="when tnum">${when(t.next)}</span><span>${esc(t.name)}</span><span class="muted">${AGENTS[t.agent].emoji} ${AGENTS[t.agent].name}</span></div>`).join('')}
+      <div style="height:10px"></div>
+      ${runList(filtered, true)}
+    </div></div>
+  </div>`
+}
+
+function renderTaskDetail(task) {
+  const list = runs.filter((r) => r.taskId === task.id).sort((a, b) => b.at - a.at)
+  const done = list.filter((r) => r.status !== 'running' && r.status !== 'approval')
+  const count = (st) => done.filter((r) => (st === 'completed' ? r.status === 'completed' || r.status === 'silent' : r.status === st)).length
+  const summary = [[count('completed'), '完成'], [count('failed'), '失败'], [count('missed'), '错过']].filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ')
+  const local = AGENTS[task.agent].local
+  return `<div class="main">
+    <div class="bar"><h1>${esc(task.name)}</h1>
+      <button class="tb" data-action="run-now" data-id="${task.id}">${icon('play', 's14')}立即运行</button>
+      ${task.state !== 'completed' ? `<button class="tb" data-action="toggle-pause" data-id="${task.id}">${icon(task.state === 'paused' ? 'play' : 'pause', 's14')}${task.state === 'paused' ? '恢复' : '暂停'}</button>` : ''}
+      <button class="tb" data-action="edit-task" data-id="${task.id}">${icon('pencil', 's14')}编辑</button>
+      <button class="tb" data-action="noop">${icon('ellipsis', 's14')}</button>
+    </div>
+    <div class="scroll" data-scroll="task-${task.id}"><div class="wrap">
+      <div class="info">
+        <div class="tx">
+          <div class="meta"><span>${AGENTS[task.agent].emoji} ${AGENTS[task.agent].name}</span><span class="tert">·</span><span>${esc(task.schedule)}</span><span class="tert">·</span><span>每次运行：${MODE[task.mode]}</span></div>
+          <div>${task.state === 'active' && task.next ? `<span class="tert">下次运行</span> <span class="tnum">${when(task.next)}</span>` : `<span class="tert">${task.state === 'paused' ? '已暂停' : '已结束'}</span>`}</div>
+          ${local && task.mode === 'existing' ? `<div class="hint warn">${AGENTS[task.agent].name} 不能 fork 会话：每次运行从空白上下文开始，报告仍发到会话。</div>` : ''}
+          ${summary ? `<div class="tert" style="font-size:12px">最近 ${done.length} 次：${summary}</div>` : ''}
+        </div>
+        ${task.mode === 'existing' ? `<button class="ob" data-action="open-bound" data-id="${task.id}">在 Work 中打开会话${icon('arrow-up-right', 's14')}</button>` : ''}
+      </div>
+      <div class="h2">运行记录</div>
+      ${runList(list, false)}
+    </div></div>
+  </div>`
+}
+
+// ---------- dialogs ----------
+function renderDialog() {
+  const d = state.dialog
+  if (!d) return ''
+  if (d.type === 'guide') {
+    const items = [
+      ['digest', '使用已有会话：结果卡片和主智能体的转述', '每次运行带着会话上下文在后台进行，会话里只出现结果卡片和一轮转述。'],
+      ['sync', '后台运行中', '运行不占用会话，你可以继续聊天；侧边栏和会话底部显示运行状态。'],
+      ['weekly', '后台运行需要确认', '需要审批的操作在会话里确认，侧边栏行显示「待确认」。'],
+      ['audit', '新建会话：有报告才新建会话', '没有值得报告的内容时不产生会话，只留运行记录。'],
+      ['recent', '最近运行', '跨任务看即将运行和已运行的记录，可按有结果、失败与错过筛选。'],
+      ['log', '失败的运行保留运行过程', '只有失败的运行保留过程供排查，7 天后删除。'],
+      ['new', '新建任务：两种运行方式', '选择本地运行的智能体时，「使用已有会话」明确降级为空白上下文。'],
+      ['run', '立即运行', '在任务详情点「立即运行」，3 秒后结果送达会话。']
+    ]
+    return `<div class="scrim" data-action="close"><div class="dlg" data-stop>
+      <h3>导览</h3>
+      <div class="hint" style="margin:-6px 0 12px">定时任务重设计的产品原型，数据全部是模拟的。虚线框标出尚待讨论的部分。</div>
+      ${items.map(([id, t, d]) => `<button class="opt" style="display:block;width:100%;margin-bottom:6px" data-action="guide-go" data-id="${id}"><b>${t}</b><span>${d}</span></button>`).join('')}
+      <div class="dlg-f"><button class="btn" data-action="close">关闭</button></div>
+    </div></div>`
+  }
+  if (d.type === 'log') {
+    const run = runs.find((r) => r.id === d.runId)
+    const task = taskById(run.taskId)
+    return `<div class="scrim" data-action="close"><div class="dlg draft" data-stop>
+      <h3>运行过程 · ${esc(task.name)} · ${when(run.at)}</h3>
+      <div class="log">${(run.log || [run.reason]).map((l, i, all) => `<div class="${i === all.length - 1 ? 'bad' : ''}">${esc(l)}</div>`).join('')}</div>
+      <div class="hint">只有失败的运行保留运行过程，7 天后自动删除。成功的运行在报告送达后即删除，只留下运行记录。</div>
+      <div class="dlg-f"><button class="btn" data-action="close">关闭</button></div>
+    </div></div>`
+  }
+  const f = d.form
+  const agentConvs = Object.values(convs).filter((c) => c.agent === f.agent && c.kind !== 'result')
+  const local = AGENTS[f.agent].local
+  return `<div class="scrim" data-action="close"><div class="dlg" data-stop>
+    <h3>${d.taskId ? '编辑任务' : '新建任务'}</h3>
+    <div class="fld"><label>名称</label><input data-field="name" value="${esc(f.name)}" placeholder="例如：每日 AI 动态摘要"></div>
+    <div class="fld"><label>智能体</label><select data-field="agent">${Object.entries(AGENTS).map(([id, a]) => `<option value="${id}" ${f.agent === id ? 'selected' : ''}>${a.emoji} ${a.name}</option>`).join('')}</select></div>
+    <div class="fld"><label>计划</label><input data-field="schedule" value="${esc(f.schedule)}" placeholder="例如：每天 09:00"></div>
+    <div class="fld"><label>提示词</label><textarea data-field="prompt" placeholder="每次运行时智能体要做什么">${esc(f.prompt)}</textarea></div>
+    <div class="fld draft"><label>每次运行时</label>
+      <div class="opts">
+        <button class="opt ${f.mode === 'existing' ? 'on' : ''}" data-action="set-mode" data-id="existing"><b>使用已有会话</b><span>每次运行带着这个会话的上下文在后台进行，报告发到这个会话。</span></button>
+        <button class="opt ${f.mode === 'fresh' ? 'on' : ''}" data-action="set-mode" data-id="fresh"><b>新建会话</b><span>每次运行从空白上下文开始，有结果要报告时新建一个会话。</span></button>
+      </div>
+      ${f.mode === 'existing' ? `<div style="margin-top:10px"><select data-field="conv" style="width:100%;height:34px;border:1px solid var(--border);border-radius:8px;background:var(--background);padding:0 10px">
+          <option value="">第一次运行时新建</option>${agentConvs.map((c) => `<option value="${c.id}" ${f.conv === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
+      ${f.mode === 'existing' && local ? `<div class="hint warn">${AGENTS[f.agent].name} 不能 fork 会话：每次运行从空白上下文开始，报告仍发到这个会话。</div>` : ''}
+      <div class="hint">智能体可以判断某次运行没有值得报告的内容；失败和错过的运行只记在运行记录里，不发到会话。</div>
+    </div>
+    <div class="dlg-f"><button class="btn" data-action="close">取消</button><button class="btn primary" data-action="save-task">保存</button></div>
+  </div></div>`
+}
+
+// ---------- render ----------
+function render() {
+  document.documentElement.dataset.theme = state.theme
+  const scrolls = {}
+  document.querySelectorAll('[data-scroll]').forEach((el) => (scrolls[el.dataset.scroll] = el.scrollTop))
+  const tabTitle = state.page === 'work' ? (convs[state.conv]?.name ?? '工作') : '定时任务'
+  const tabIcon = state.page === 'work' ? `<span class="emo sm">${AGENTS[convs[state.conv]?.agent]?.emoji ?? ''}</span>` : icon('clock', 's14')
+  const content = state.page === 'work'
+    ? renderWorkSide() + renderChat()
+    : renderTaskSide() + (state.sel.kind === 'task' ? renderTaskDetail(taskById(state.sel.id)) : renderRecent())
+  document.getElementById('app').className = state.showDraft ? '' : 'hide-draft'
+  document.getElementById('app').innerHTML = `<div class="win">
+    <div class="tabs"><div class="tab">${tabIcon}<span>${esc(tabTitle)}</span><span class="x">${icon('x', 's14')}</span></div>${icon('plus', 'muted')}
+      <span class="sp"></span>
+      <span class="proto"><b>原型</b><a href="https://github.com/CherryHQ/cherry-studio/issues/27567" target="_blank" rel="noopener">#27567</a><span style="margin:0 6px">·</span>模拟数据
+        <button class="pb" data-action="guide">导览</button>
+        <button class="pb" data-action="toggle-draft" title="虚线框标出尚待讨论的部分">${state.showDraft ? '隐藏' : '显示'}待讨论标记</button>
+        <button class="pb" data-action="toggle-theme">${icon(state.theme === 'dark' ? 'sun' : 'moon', 's14')}${state.theme === 'dark' ? '浅色' : '深色'}</button></span>
+      ${icon('search', 'muted')}
+    </div>
+    <div class="body">
+      <nav class="rail">
+        <button class="nav ${state.page === 'work' ? 'on' : ''}" title="工作" data-action="page" data-id="work">${icon('mouse-pointer-click', 's20')}</button>
+        <button class="nav" title="对话（原型未包含）" disabled>${icon('message-square', 's20')}</button>
+        <button class="nav ${state.page === 'tasks' ? 'on' : ''}" title="定时任务" data-action="page" data-id="tasks">${icon('clock', 's20')}</button>
+        <button class="nav" title="翻译（原型未包含）" disabled>${icon('languages', 's20')}</button>
+        <button class="nav" title="绘画（原型未包含）" disabled>${icon('palette', 's20')}</button>
+        <button class="nav" title="知识库（原型未包含）" disabled>${icon('file-search', 's20')}</button>
+        <span class="sp"></span><span class="me"></span>
+      </nav>
+      <div class="panel">${content}</div>
+    </div>
+  </div>${renderDialog()}`
+  document.querySelectorAll('[data-scroll]').forEach((el) => { if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll] })
+}
+
+function scrollToTarget(selector, scrollKey) {
+  requestAnimationFrame(() => {
+    const el = document.querySelector(selector)
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash')
+  })
+}
+
+function toast(html) {
+  const el = document.createElement('div')
+  el.className = 'toast'
+  el.innerHTML = html
+  document.getElementById('toasts').appendChild(el)
+  setTimeout(() => el.remove(), 4000)
+}
+
+function openConv(id, scrollRunId) {
+  state.page = 'work'
+  state.conv = id
+  const c = convs[id]
+  c.unread = false
+  runs.filter((r) => r.conv === id).forEach((r) => (r.unread = false))
+  render()
+  if (scrollRunId) scrollToTarget(`#card-${scrollRunId}`)
+  else requestAnimationFrame(() => { const m = document.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight })
+}
+
+function gotoRun(runId) {
+  const run = runs.find((r) => r.id === runId)
+  state.page = 'tasks'
+  state.sel = { kind: 'task', id: run.taskId }
+  state.focus = runId
+  render()
+  scrollToTarget(`#run-${runId}`)
+  setTimeout(() => { state.focus = null }, 2500)
+}
+
+function runNow(taskId) {
+  const task = taskById(taskId)
+  if (liveRun(taskId)) { toast(`${icon('info', 'inf')}「${esc(task.name)}」上一次运行还没结束，这次触发会合并。`); return }
+  const run = addRun(taskId, Date.now(), 'running')
+  render()
+  setTimeout(() => {
+    const t = Date.now()
+    if (taskId === 'price') {
+      Object.assign(run, { status: 'failed', reason: '网页抓取被拒绝（HTTP 403）', durationSec: 12, log: ['抓取 competitor-a.com/pricing', '抓取 competitor-b.com/pricing', '错误：HTTP 403 Forbidden（competitor-b.com）'] })
+      toast(`${icon('circle-x', 'bad')}定时任务失败：${esc(task.name)}`)
+    } else if (taskId === 'audit') {
+      Object.assign(run, { status: 'silent', reason: '没有新的漏洞，智能体判断无需报告', durationSec: 58 })
+    } else {
+      runs.splice(runs.indexOf(run), 1)
+      const text = `${task.name}：这是立即运行产生的模拟报告。`
+      const r = report(taskId, t, text, `刚才的「${task.name}」运行完了，这是给你的汇报（模拟内容）。`, { unread: true, durationSec: 3 })
+      toast(`${icon('circle-check', 'ok')}「${esc(task.name)}」有新结果 <button class="lnk" style="text-decoration:underline" data-action="goto-conv" data-id="${r.id}">查看</button>`)
+    }
+    render()
+  }, 3000)
+}
+
+// ---------- events ----------
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]')
+  if (!el) return
+  if (el.dataset.action === 'close' && e.target.closest('[data-stop]') && el.classList.contains('scrim')) return
+  const id = el.dataset.id
+  switch (el.dataset.action) {
+    case 'page': state.page = id; render(); break
+    case 'open-conv': openConv(id); break
+    case 'goto-run': gotoRun(id); break
+    case 'goto-task': state.page = 'tasks'; state.sel = { kind: 'task', id }; render(); break
+    case 'sel-task': state.sel = { kind: 'task', id }; render(); break
+    case 'sel-recent': state.sel = { kind: 'recent' }; render(); break
+    case 'filter': state.filter = id; render(); break
+    case 'open-bound': { const t = taskById(id); openConv(t.conv); break }
+    case 'goto-conv': {
+      const run = runs.find((r) => r.id === id)
+      const task = taskById(run.taskId)
+      openConv(run.conv || task.conv, run.conv ? run.id : null)
+      break
+    }
+    case 'show-log': state.dialog = { type: 'log', runId: id }; render(); break
+    case 'run-now': runNow(id); break
+    case 'toggle-pause': { const t = taskById(id); t.state = t.state === 'paused' ? 'active' : 'paused'; render(); break }
+    case 'approve': {
+      const run = runs.find((r) => r.id === id)
+      if (el.dataset.ok === '1') {
+        runs.splice(runs.indexOf(run), 1)
+        report(run.taskId, Date.now(), '第 50 周周报草稿已保存：完成 9 项，延期 1 项。', '第 50 周的周报草稿已经保存到 周报-第50周.md。本周完成 9 项，延期 1 项，你看一下要不要补充。', { durationSec: 412 })
+      } else Object.assign(run, { status: 'failed', reason: '写入文件被拒绝' })
+      render()
+      requestAnimationFrame(() => { const m = document.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight })
+      break
+    }
+    case 'new-task': state.dialog = { type: 'task', form: { name: '', agent: 'assistant', schedule: '每天 09:00', prompt: '', mode: 'existing', conv: '' } }; render(); break
+    case 'edit-task': { const t = taskById(id); state.dialog = { type: 'task', taskId: id, form: { name: t.name, agent: t.agent, schedule: t.schedule, prompt: t.prompt, mode: t.mode, conv: t.conv || '' } }; render(); break }
+    case 'set-mode': state.dialog.form.mode = id; render(); break
+    case 'save-task': {
+      const f = state.dialog.form
+      if (state.dialog.taskId) {
+        const t = taskById(state.dialog.taskId)
+        Object.assign(t, { name: f.name || t.name, agent: f.agent, schedule: f.schedule, prompt: f.prompt, mode: f.mode })
+        if (f.mode === 'existing') t.conv = f.conv || t.conv || bindNewConv(t)
+      } else {
+        const t = { id: `t${Date.now()}`, name: f.name || '新的定时任务', agent: f.agent, schedule: f.schedule, prompt: f.prompt, mode: f.mode, state: 'active', next: Date.now() + HOUR }
+        tasks.push(t)
+        if (f.mode === 'existing') t.conv = f.conv || bindNewConv(t)
+        state.sel = { kind: 'task', id: t.id }
+      }
+      for (const c of Object.values(convs)) if (c.kind === 'bound' && !tasks.some((t) => t.mode === 'existing' && t.conv === c.id)) c.kind = 'ordinary'
+      for (const t of tasks) if (t.mode === 'existing' && convs[t.conv]) Object.assign(convs[t.conv], { kind: 'bound', taskId: t.id })
+      state.dialog = null
+      render()
+      break
+    }
+    case 'close': state.dialog = null; render(); break
+    case 'toggle-theme': state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); break
+    case 'toggle-draft': state.showDraft = !state.showDraft; render(); break
+    case 'guide': state.dialog = { type: 'guide' }; render(); break
+    case 'guide-go': {
+      state.dialog = null
+      if (id === 'digest' || id === 'sync' || id === 'weekly') openConv(`c-${id}`)
+      else if (id === 'audit') openConv(auditReportConv)
+      else if (id === 'recent') { state.page = 'tasks'; state.sel = { kind: 'recent' }; render() }
+      else if (id === 'log') { state.page = 'tasks'; state.sel = { kind: 'task', id: 'price' }; state.dialog = { type: 'log', runId: runs.filter((r) => r.taskId === 'price').sort((a, b) => b.at - a.at)[0].id }; render() }
+      else if (id === 'new') { state.page = 'tasks'; state.dialog = { type: 'task', form: { name: '', agent: 'codex', schedule: '每天 09:00', prompt: '', mode: 'existing', conv: '' } }; render() }
+      else if (id === 'run') { state.page = 'tasks'; state.sel = { kind: 'task', id: 'digest' }; render() }
+      break
+    }
+    case 'noop': toast(`${icon('info', 'muted')}原型未实现这个操作`); break
+  }
+})
+document.addEventListener('input', (e) => {
+  const f = e.target.dataset.field
+  if (!f || !state.dialog?.form) return
+  state.dialog.form[f] = e.target.value
+  if (f === 'agent') { state.dialog.form.conv = ''; render() }
+})
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dialog) { state.dialog = null; render() } })
+
+function bindNewConv(task) {
+  const c = conv(`c-${task.id}`, task.agent, task.name, 'bound', [], { taskId: task.id, last: Date.now() })
+  return c.id
+}
+
+if (state.page === 'work') openConv(state.conv)
+else render()
+</script>
+</body>
+</html>
