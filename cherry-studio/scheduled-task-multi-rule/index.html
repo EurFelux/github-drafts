@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Several schedule rules · prototype layouts</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1f1f1f; --muted: #6b6b6b; --line: #e5e5e5; --bg: #fafafa; --card: #fff; --link: #0b6bcb; --pick: #1f7a3d; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececec; --muted: #9a9a9a; --line: #333; --bg: #161616; --card: #1f1f1f; --link: #6cb2ff; --pick: #6fd08f; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 36px 0 12px; }
+  p { margin: 4px 0; color: var(--muted); max-width: 820px; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  dl { margin: 16px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; max-width: 900px; }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: var(--muted); }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: start; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  figcaption { font-weight: 600; margin-bottom: 8px; }
+  figcaption em { font-style: normal; color: var(--pick); margin-left: 6px; }
+  img { width: 100%; display: block; border-radius: 6px; }
+  .baseline { max-width: 440px; }
+  @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Several schedule rules on one task · prototype layouts</h1>
+  <p>How the task dialog edits a schedule that holds several cron rules. Each column is one layout and each row one sample task. The screenshots come from a throwaway prototype on the <a href="https://github.com/CherryHQ/cherry-studio/tree/eurfelux/scheduled-task-multi-rule-prototype">prototype branch</a>; the dashed bar and the dashed "stored" line exist only in the prototype. The UI language is Chinese.</p>
+  <p>Non-normative: the <a href="https://github.com/CherryHQ/cherry-studio/blob/eurfelux/scheduled-task-multi-rule-editor/.agents/notes/proposed/feature/2026-12-13-scheduled-task-multi-rule-editor.md">Spec</a> governs where they differ. PR: <a href="https://github.com/CherryHQ/cherry-studio/pull/27565">CherryHQ/cherry-studio#27565</a> · Issue: <a href="https://github.com/CherryHQ/cherry-studio/issues/26739">CherryHQ/cherry-studio#26739</a>.</p>
+  <dl>
+    <dt>A · Rule rows</dt><dd>Today's frequency menu and time, repeated per rule.</dd>
+    <dt>B · Time + day pills</dt><dd>Each rule is a time and the days it repeats on, with cron rows for anything else. <strong>Chosen.</strong></dd>
+    <dt>C · Day groups + time chips</dt><dd>Pick the days once per group, then any number of times.</dd>
+  </dl>
+
+  <h2>Today (one rule)</h2>
+  <figure class="baseline"><figcaption>Current form</figcaption><img src="baseline.png" alt="Current schedule field: a frequency menu set to daily and an hour and minute picker"></figure>
+
+  <h2>New task (09:00 daily)</h2>
+  <div class="row">
+    <figure><figcaption>A · Rule rows</figcaption><img src="A-new.png" alt="Layout A with one rule row"></figure>
+    <figure><figcaption>B · Time + day pills<em>chosen</em></figcaption><img src="B-new.png" alt="Layout B with one time row and all seven day pills on"></figure>
+    <figure><figcaption>C · Day groups + time chips</figcaption><img src="C-new.png" alt="Layout C with one daily group holding a 09:00 chip"></figure>
+  </div>
+
+  <h2>Twice a day (09:00 and 18:30)</h2>
+  <div class="row">
+    <figure><figcaption>A · Rule rows</figcaption><img src="A-twice.png" alt="Layout A with two daily rule rows"></figure>
+    <figure><figcaption>B · Time + day pills<em>chosen</em></figcaption><img src="B-twice.png" alt="Layout B with two time rows"></figure>
+    <figure><figcaption>C · Day groups + time chips</figcaption><img src="C-twice.png" alt="Layout C with one daily group holding 09:00 and 18:30 chips"></figure>
+  </div>
+
+  <h2>Agent-created (weekdays 09:00, weekends 11:00, <code>*/40 8-11 * * *</code>)</h2>
+  <div class="row">
+    <figure><figcaption>A · Rule rows</figcaption><img src="A-agent.png" alt="Layout A where the weekend rule and the every-40-minutes rule fall back to cron rows"></figure>
+    <figure><figcaption>B · Time + day pills<em>chosen</em></figcaption><img src="B-agent.png" alt="Layout B with a weekday row, a weekend row and one cron row"></figure>
+    <figure><figcaption>C · Day groups + time chips</figcaption><img src="C-agent.png" alt="Layout C with weekday, weekend and cron groups as separate cards"></figure>
+  </div>
+</main>
+</body>
+</html>
